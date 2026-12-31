@@ -1,6 +1,6 @@
-/* Une police, presque une taille, des filets fins, des coins nets. Le noir plein est réservé à ce
-   qu'il faut trouver tout de suite : la semaine affichée, les fins à la fermeture, l'action
-   principale. Le rouge ne sert qu'à ce qui demande un regard. */
+/* Une police, presque une taille, des filets fins, des coins nets. Le noir plein est réservé à la
+   semaine affichée et à l'action principale ; les fins à la fermeture ressortent en gris soutenu.
+   Le rouge ne sert qu'à ce qui demande un regard. */
 :root {
   --fond: #f6f6f3;
   --encre: #1b1b1a;
@@ -9,6 +9,7 @@
   --filet: #deded8;
   --survol: #eaeae4;
   --bande: #e3e3dc;
+  --fermeture: #c9c9c0;
   --rouge: #c4301a;
   --rapide: 120ms ease;
   --police: 'Lucida Console', 'Lucida Sans Typewriter', 'Droid Sans Mono', Monaco, Menlo, Consolas, monospace;
@@ -181,7 +182,7 @@ button.personne:focus-visible { outline-offset: -2px; }
 .case-vide:hover:not(:disabled)::before { content: '+'; color: var(--doux); }
 .case-repos { color: var(--doux); }
 .case-absence { background: var(--bande); color: var(--encre); }
-.heure-fermeture { display: inline-block; margin-left: -4px; padding: 2px 4px; background: var(--encre); color: var(--fond); }
+.heure-fermeture { display: inline-block; margin-left: -4px; padding: 2px 4px; background: var(--fermeture); color: var(--encre); }
 .case .heure-fermeture { line-height: 21px; }
 
 .grille tfoot th, .grille tfoot td { height: 32px; border-bottom: none; }

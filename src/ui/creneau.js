@@ -3,7 +3,7 @@ import { tientLaFermeture } from '../utils/reperes.js';
 
 export const formatCreneau = (debut, fin) => `${debut}–${fin}`;
 
-/** Un créneau tel qu'il s'affiche à l'écran : l'heure de fin est sur un bloc noir quand elle tient la fermeture. */
+/** Un créneau tel qu'il s'affiche à l'écran : l'heure de fin est sur un fond gris quand elle tient la fermeture. */
 export function contenuCreneau(debut, fin, fermeture) {
   if (!tientLaFermeture({ heureDebut: debut, heureFin: fin }, fermeture)) return [formatCreneau(debut, fin)];
   return [`${debut} `, el('span', { class: 'heure-fermeture', text: fin })];
