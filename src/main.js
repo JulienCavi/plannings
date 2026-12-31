@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/feuille.css';
 import './styles/print.css';
 import * as planning from './views/planning.js';
 import * as employes from './views/employes.js';
@@ -31,6 +32,7 @@ const JOURS_AVANT_RAPPEL = 7;
 const conteneur = document.getElementById('vue');
 const liensNav = document.querySelectorAll('#nav a');
 let navigationEnCours = 0;
+let vueAffichee = null;
 
 function analyserHash() {
   const hash = location.hash.replace(/^#\/?/, '');
@@ -59,7 +61,12 @@ async function router() {
   const racine = el('div', { class: 'vue-racine' });
   await VUES[nomVue](racine, params);
   if (numero !== navigationEnCours) return;
+  // Flèches et ruban sont reconstruits avec l'écran : on rend le focus à celui qui l'avait.
+  const focus = document.activeElement?.dataset.focus;
   conteneur.replaceChildren(racine);
+  if (nomVue !== vueAffichee) window.scrollTo(0, 0);
+  vueAffichee = nomVue;
+  if (focus) racine.querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
   majRappelSauvegarde();
 }
 
@@ -109,7 +116,7 @@ function afficherEcranMigration(versionDepart) {
   conteneur.replaceChildren(
     el(
       'div',
-      { class: 'bloc bloc-migration' },
+      { class: 'bloc-migration' },
       el('h1', { text: 'Mise à jour du format de données' }),
       el('p', {
         text: "Cette version de l'application range les données un peu différemment. Vos plannings et employés existants vont être mis à jour automatiquement, sans rien perdre.",

@@ -7,6 +7,7 @@ import {
   retirerEmployeSemaine,
   reintegrerEmployeSemaine,
   ajouterEmployeSemaine,
+  lireSemainesAvecCases,
 } from '../db/semaines.js';
 import {
   listerCasesSemaine,
@@ -29,20 +30,25 @@ import {
   joursDeSemaine,
   semaineVoisine,
   jourCivilUTC,
+  cleSemaine,
   formatJourCourt,
   formatDateCourte,
+  formatJourLong,
   formatPeriode,
 } from '../utils/semaine.js';
 import { analyserHeure, dureeHeures, formatHeures, estTravaillee, heureVersMinutes } from '../utils/horaire.js';
 import { effectifVisible } from '../utils/effectif.js';
 import { creneauxSuggeres } from '../utils/creneaux.js';
-import { normaliserReperes, signauxDuJour } from '../utils/reperes.js';
+import { normaliserReperes, signauxDuJour, tientLaFermeture } from '../utils/reperes.js';
+import { etatDeSemaine, moisDuRuban, semainesDuTrimestre } from '../utils/ruban.js';
+import { nomStatut, estRepos, estAbsence } from '../utils/statuts.js';
 import { preparerEchangeSamedi } from '../utils/samedi.js';
 import { casesDeSemaineType, preparerRemplissage, semainesEntre } from '../utils/remplissage.js';
 import { creerSauvegardeDifferee } from '../utils/differe.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
 import { ouvrirFlottant, fermerFlottant, ouvrirMenu, clicVientDeFermer } from '../ui/flottant.js';
+import { contenuCreneau, formatCreneau, nomsCourts } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 /** Contenu de la dernière case copiée ; conservé d'une semaine à l'autre. */
@@ -52,11 +58,8 @@ let pressePapiers = null;
 const SEMAINES_REMPLISSAGE = 26;
 
 const cleCase = (employeId, jour) => `${employeId}-${jour}`;
-const formatCreneau = (debut, fin) => `${debut}–${fin}`;
 const lienSemaine = ({ annee, numero }) => `#/planning?annee=${annee}&semaine=${numero}`;
 const nomComplet = (employe) => `${employe.prenom} ${employe.nom}`.trim();
-/** Les statuts sont fixes ; le repos est le seul statut non travaillé qui n'est pas une absence. */
-const estRepos = (statut) => statut.code === 'R';
 
 export async function afficher(conteneur, params) {
   const { annee, numero } = semaineDepuisParams(params);
@@ -71,13 +74,15 @@ export async function afficher(conteneur, params) {
 async function dessiner(conteneur, annee, numero) {
   fermerFlottant();
   const semaineExistante = await obtenirSemaine(annee, numero);
-  const [tousEmployes, statuts, listeCases, compteurCreneaux, pensebete, reperes] = await Promise.all([
+  const trimestre = semainesDuTrimestre(annee, numero);
+  const [tousEmployes, statuts, listeCases, compteurCreneaux, pensebete, reperes, donneesTrimestre] = await Promise.all([
     listerEmployes(),
     listerStatuts(),
     semaineExistante ? listerCasesSemaine(semaineExistante.id) : [],
     obtenirCompteurCreneaux(),
     lireMeta('pensebete'),
     lireMeta('reperes'),
+    lireSemainesAvecCases(trimestre),
   ]);
 
   const effectif = effectifVisible(tousEmployes, annee, numero, semaineExistante, listeCases);
@@ -104,6 +109,9 @@ async function dessiner(conteneur, annee, numero) {
     boutons: new Map(),
     totaux: new Map(),
     pied: null,
+    trimestre,
+    donneesTrimestre,
+    lienRuban: null,
     rafraichir: () => dessiner(conteneur, annee, numero),
     /** Faux dès que l'on a changé d'écran : une annulation tardive ne doit pas repeindre par-dessus. */
     estAffichee: () => conteneur.isConnected,
@@ -120,6 +128,7 @@ async function dessiner(conteneur, annee, numero) {
     'div',
     { class: 'page-planning' },
     construireEntete(vue),
+    construireRuban(vue),
     vue.semaine.archivee && construireBandeauArchivee(vue),
     vue.cases.size === 0 && !vue.semaine.archivee && effectif.length > 0 && construireBandeauVide(vue),
     construireGrille(vue),
@@ -136,36 +145,31 @@ function construireEntete(vue) {
   const actuelle = semaineActuelle();
   const estActuelle = actuelle.annee === annee && actuelle.numero === numero;
 
+  // Les flèches passent avant le titre : elles ne bougent pas quand la longueur des dates change.
+  const fleche = (delta, texte, libelle) =>
+    el('a', {
+      class: 'bouton bouton-carre',
+      href: lienSemaine(semaineVoisine(annee, numero, delta)),
+      text: texte,
+      title: libelle,
+      'aria-label': libelle,
+      data: { focus: libelle },
+    });
   const titre = el(
     'div',
     { class: 'titre-semaine' },
-    el('a', {
-      class: 'bouton bouton-fleche',
-      href: lienSemaine(semaineVoisine(annee, numero, -1)),
-      text: '‹',
-      title: 'Semaine précédente',
-      'aria-label': 'Semaine précédente',
-    }),
-    el(
-      'div',
-      { class: 'titre-semaine-texte' },
-      el('h1', {}, `Semaine ${numero}`, estActuelle && el('span', { class: 'pastille', text: 'en cours' })),
-      el('p', { text: formatPeriode(jours[0], jours[6]) })
-    ),
-    el('a', {
-      class: 'bouton bouton-fleche',
-      href: lienSemaine(semaineVoisine(annee, numero, 1)),
-      text: '›',
-      title: 'Semaine suivante',
-      'aria-label': 'Semaine suivante',
-    }),
-    !estActuelle && el('a', { class: 'bouton', href: lienSemaine(actuelle), text: 'Revenir à cette semaine' })
+    el('div', { class: 'groupe-boutons' }, fleche(-1, '<', 'Semaine précédente'), fleche(1, '>', 'Semaine suivante')),
+    el('h1', { text: `Semaine ${numero}` }),
+    el('p', { text: formatPeriode(jours[0], jours[6]) }),
+    estActuelle
+      ? el('p', { class: 'mention-actuelle', text: 'en cours' })
+      : el('a', { class: 'lien', href: lienSemaine(actuelle), text: 'aujourd’hui', title: `Revenir à la semaine en cours (semaine ${actuelle.numero})` })
   );
 
   const boutonPlus = el('button', {
     type: 'button',
-    class: 'bouton bouton-menu',
-    text: '⋯',
+    class: 'bouton bouton-carre',
+    text: '...',
     title: 'Autres actions',
     'aria-label': 'Autres actions sur la semaine',
     'aria-haspopup': 'menu',
@@ -179,18 +183,67 @@ function construireEntete(vue) {
 
   const actions = el(
     'div',
-    { class: 'actions-semaine' },
-    bouton('Semaines types…', {
+    { class: 'groupe-boutons' },
+    bouton('Semaines types', {
       disabled: semaine.archivee,
       title: 'Remplir cette semaine, ou plusieurs d’un coup, avec la semaine type de chacun',
       on: () => ouvrirDialogueRemplir(vue),
     }),
-    bouton('Dupliquer…', { disabled: semaine.archivee, on: () => ouvrirDialogueDupliquer(vue) }),
+    bouton('Dupliquer', { disabled: semaine.archivee, on: () => ouvrirDialogueDupliquer(vue) }),
     el('a', { class: 'bouton bouton-accent', href: `#/export?annee=${annee}&semaine=${numero}`, text: 'Aperçu équipe' }),
     boutonPlus
   );
 
   return el('header', { class: 'entete-planning' }, titre, actions);
+}
+
+/* ---------- Ruban des semaines ---------- */
+
+/**
+ * Les semaines du trimestre, à portée de clic : trait plein quand la semaine est remplie,
+ * pointillé quand elle reste à faire, carré rouge quand un jour sort des repères.
+ */
+function construireRuban(vue) {
+  const mois = moisDuRuban(vue.trimestre);
+  const actuelle = semaineActuelle();
+  return el(
+    'nav',
+    { class: 'ruban', 'aria-label': 'Semaines du trimestre' },
+    vue.trimestre.map((semaine, i) => {
+      const affichee = semaine.numero === vue.numero;
+      const enCours = semaine.annee === actuelle.annee && semaine.numero === actuelle.numero;
+      const lien = el(
+        'a',
+        { href: lienSemaine(semaine), 'aria-current': affichee ? 'true' : null, data: { focus: `ruban-${i}` } },
+        el('span', { class: 'ruban-numero' }, String(semaine.numero), mois[i] && el('span', { class: 'ruban-mois', text: mois[i] }))
+      );
+      if (enCours) lien.classList.add('ruban-en-cours');
+      if (affichee) vue.lienRuban = lien;
+      peindreSemaineRuban(vue, lien, semaine, enCours);
+      return lien;
+    })
+  );
+}
+
+/** Met à jour l'état d'une semaine du ruban ; pour la semaine affichée, d'après la grille à l'écran. */
+function peindreSemaineRuban(vue, lien, semaine, enCours) {
+  const { annee, numero } = semaine;
+  const affichee = numero === vue.numero;
+  const { semaine: enBase, cases } = vue.donneesTrimestre.get(cleSemaine(annee, numero)) ?? { semaine: null, cases: [] };
+  const actuelle = semaineActuelle();
+  const { remplie, signalee } = etatDeSemaine(semaine, {
+    effectif: affichee ? vue.effectif : effectifVisible(vue.tousEmployes, annee, numero, enBase, cases),
+    cases: affichee ? vue.cases.values() : cases,
+    statutsParId: vue.statutsParId,
+    reperes: vue.reperes,
+    cleActuelle: cleSemaine(actuelle.annee, actuelle.numero),
+  });
+  lien.classList.toggle('ruban-remplie', remplie);
+  lien.classList.toggle('ruban-signalee', signalee);
+  const jours = joursDeSemaine(annee, numero);
+  const etat = [enCours && 'en cours', remplie ? 'remplie' : 'à remplir', signalee && 'un jour à regarder'].filter(Boolean).join(', ');
+  lien.title = `${formatPeriode(jours[0], jours[6])} : ${etat}`;
+  lien.setAttribute('aria-label', `Semaine ${numero}, ${etat}`);
 }
 
 async function basculerArchivage(vue) {
@@ -202,8 +255,8 @@ async function basculerArchivage(vue) {
 function construireBandeauArchivee(vue) {
   return el(
     'div',
-    { class: 'bandeau bandeau-archivee' },
-    el('p', { text: 'Semaine archivée : la grille est en lecture seule.' }),
+    { class: 'bandeau' },
+    el('p', { text: 'Semaine archivée, en lecture seule.' }),
     bouton('Désarchiver', { on: () => basculerArchivage(vue) })
   );
 }
@@ -219,14 +272,14 @@ function construireBandeauVide(vue) {
   });
   return el(
     'div',
-    { class: 'bandeau bandeau-vide' },
+    { class: 'bandeau' },
     el('p', { text: 'Cette semaine est vide.' }),
     el(
       'div',
-      { class: 'bandeau-actions' },
+      { class: 'groupe-boutons' },
       bouton('Remplir avec les semaines types', { variante: 'accent', on: () => remplirCetteSemaine(vue) }),
       boutonPrecedente,
-      bouton('Dupliquer une autre semaine…', { on: () => ouvrirDialogueDupliquer(vue) })
+      bouton('Dupliquer une autre semaine', { on: () => ouvrirDialogueDupliquer(vue) })
     )
   );
 }
@@ -247,14 +300,19 @@ function construireGrille(vue) {
 
   const aujourdhui = jourCivilUTC().getTime();
   const estAujourdhui = jours.map((j) => j.getTime() === aujourdhui);
-  const classeJour = (jour) => (estAujourdhui[jour] ? 'col-jour col-aujourdhui' : 'col-jour');
+  const noms = nomsCourts(effectif.map((e) => e.employe));
 
   const entete = el(
     'tr',
     {},
     el('th', { class: 'col-employe', scope: 'col', text: 'Équipe' }),
     jours.map((date, jour) =>
-      el('th', { class: classeJour(jour), scope: 'col' }, el('span', { class: 'jour-nom', text: formatJourCourt(date) }), el('span', { class: 'jour-date', text: formatDateCourte(date) }))
+      el('th', {
+        class: estAujourdhui[jour] ? 'col-jour col-aujourdhui' : 'col-jour',
+        scope: 'col',
+        text: `${formatJourCourt(date)} ${date.getUTCDate()}`,
+        title: `${NOMS_JOURS[jour]} ${formatDateCourte(date)}${estAujourdhui[jour] ? ', aujourd’hui' : ''}`,
+      })
     ),
     el('th', { class: 'col-total', scope: 'col', text: 'Total' })
   );
@@ -266,86 +324,117 @@ function construireGrille(vue) {
       const boutonCase = el('button', { type: 'button', class: 'case', disabled: semaine.archivee });
       boutonCase.addEventListener('click', () => ouvrirEditeur(vue, boutonCase, employe, jour));
       vue.boutons.set(cleCase(employe.id, jour), boutonCase);
-      peindreCase(vue, employe, jour);
-      cellules.push(el('td', { class: classeJour(jour) }, boutonCase));
+      cellules.push(el('td', {}, boutonCase));
     }
+    peindreLigne(vue, employe);
     const total = el('td', { class: 'col-total' });
     vue.totaux.set(employe.id, total);
 
     corps.append(
-      el('tr', { class: motif === 'apres' ? 'ligne-partie' : '' }, construireCelluleEmploye(vue, employe, motif), cellules, total)
+      el('tr', { class: motif === 'apres' ? 'ligne-partie' : '' }, construireCelluleEmploye(vue, employe, motif, noms.get(employe.id)), cellules, total)
     );
     peindreTotalLigne(vue, employe.id);
   }
 
-  vue.pied = {
-    jours: Array.from({ length: 7 }, (_, jour) => el('td', { class: classeJour(jour) })),
-    total: el('td', { class: 'col-total' }),
-  };
-  const pied = el('tfoot', {}, el('tr', {}, el('th', { class: 'col-employe', scope: 'row', text: 'Présents' }), vue.pied.jours, vue.pied.total));
+  const cellulesJours = () => Array.from({ length: 7 }, () => el('td'));
+  vue.pied = { presents: cellulesJours(), fermeture: cellulesJours(), total: el('td', { class: 'col-total' }) };
+  const heureFermeture = formatHeures(heureVersMinutes(vue.reperes.fermeture) / 60);
+  const pied = el(
+    'tfoot',
+    {},
+    el('tr', { class: 'pied-presents' }, el('th', { scope: 'row', text: 'Présents' }), vue.pied.presents, vue.pied.total),
+    el('tr', { class: 'pied-fermeture' }, el('th', { scope: 'row', text: `À ${heureFermeture}` }), vue.pied.fermeture, el('td'))
+  );
   peindrePied(vue);
 
-  return el('table', { class: 'grille' }, el('thead', {}, entete), corps, pied);
+  return el('div', { class: 'cadre-grille' }, el('table', { class: 'grille' }, el('thead', {}, entete), corps, pied));
 }
 
-function construireCelluleEmploye(vue, employe, motif) {
-  const contenu = el('div', { class: 'employe' }, el('span', { class: 'nom-employe', text: nomComplet(employe) }));
-  const cellule = el('th', { class: 'col-employe', scope: 'row' }, contenu);
-  if (motif === 'apres') {
-    contenu.append(el('span', { class: 'pastille pastille-neutre', text: 'parti', title: 'Ne fait plus partie de l’équipe, affiché parce qu’il a des horaires cette semaine' }));
-  } else if (motif === 'avant') {
-    contenu.append(el('span', { class: 'pastille pastille-neutre', text: 'ajouté', title: 'Ajouté à cette semaine avant son arrivée dans l’équipe' }));
-  }
-  if (vue.semaine.archivee) return cellule;
+/** Cellule du prénom : elle ouvre le menu des actions de la personne sur cette semaine. */
+function construireCelluleEmploye(vue, employe, motif, nom) {
+  const mention =
+    motif === 'apres'
+      ? { texte: 'parti', titre: 'Ne fait plus partie de l’équipe, affiché parce qu’il a des horaires cette semaine' }
+      : motif === 'avant' && { texte: 'ajouté', titre: 'Ajouté à cette semaine avant son arrivée dans l’équipe' };
+  const contenu = [
+    el('span', { class: 'personne-nom', text: nom }),
+    mention && el('span', { class: 'personne-mention', text: mention.texte, title: mention.titre }),
+  ];
+  const cellule = (enfant) => el('th', { class: 'col-employe', scope: 'row' }, enfant);
+  if (vue.semaine.archivee) return cellule(el('div', { class: 'personne', title: nomComplet(employe) }, contenu));
 
   const aSemaineType = Array.isArray(employe.semaineType) && employe.semaineType.some(Boolean);
   const aDesCases = () => [0, 1, 2, 3, 4, 5, 6].some((jour) => vue.cases.has(cleCase(employe.id, jour)));
-  const boutonMenu = el('button', {
-    type: 'button',
-    class: 'bouton-ligne',
-    text: '⋯',
-    title: `Actions pour ${employe.prenom}`,
-    'aria-label': `Actions pour ${employe.prenom}`,
-    'aria-haspopup': 'menu',
-  });
+  const boutonMenu = el(
+    'button',
+    {
+      type: 'button',
+      class: 'personne',
+      title: `${nomComplet(employe)} : actions sur la semaine`,
+      'aria-label': `${nom}${mention ? `, ${mention.texte}` : ''} : actions sur la semaine`,
+      'aria-haspopup': 'menu',
+    },
+    contenu,
+    el('span', { class: 'personne-plus', 'aria-hidden': 'true', text: '...' })
+  );
   boutonMenu.addEventListener('click', () => {
     const echange = calculerEchangeSamedi(vue, employe);
-    ouvrirMenu(boutonMenu, [
-      echange && {
-        libelle: echange.action === 'donner' ? 'Donner son samedi' : 'Reprendre son samedi',
-        action: () => echangerSamedi(vue, employe, echange),
-      },
-      echange && null,
-      { libelle: 'Appliquer sa semaine type', action: () => appliquerSemaineType(vue, employe), desactive: !aSemaineType },
-      { libelle: 'Semaine entière en absence…', action: () => ouvrirDialogueAbsence(vue, employe) },
-      { libelle: 'Vider sa semaine', action: () => viderSemaineEmploye(vue, employe), desactive: !aDesCases() },
-      null,
-      { libelle: 'Retirer de cette semaine', action: () => retirerDeLaSemaine(vue, employe) },
-    ].slice(echange ? 0 : 2));
+    ouvrirMenu(
+      boutonMenu,
+      [
+        echange && {
+          libelle: echange.action === 'donner' ? 'Donner son samedi' : 'Reprendre son samedi',
+          detail: decrireEchange(vue, echange),
+          action: () => echangerSamedi(vue, employe, echange),
+        },
+        { libelle: 'Appliquer sa semaine type', action: () => appliquerSemaineType(vue, employe), desactive: !aSemaineType },
+        { libelle: 'Semaine entière en absence', action: () => ouvrirDialogueAbsence(vue, employe) },
+        { libelle: 'Vider sa semaine', action: () => viderSemaineEmploye(vue, employe), desactive: !aDesCases() },
+        { libelle: 'Retirer de cette semaine', action: () => retirerDeLaSemaine(vue, employe) },
+      ].filter(Boolean),
+      { titre: nom }
+    );
   });
-  contenu.append(boutonMenu);
-  return cellule;
+  return cellule(boutonMenu);
 }
 
-/** Met à jour l'apparence d'une case d'après `vue.cases`. */
-function peindreCase(vue, employe, jour) {
-  const boutonCase = vue.boutons.get(cleCase(employe.id, jour));
-  if (!boutonCase) return;
-  const c = vue.cases.get(cleCase(employe.id, jour));
-  const statut = c && vue.statutsParId.get(c.statutId);
-  let texte = '';
-  let classe = 'case case-vide';
-  if (estTravaillee(c, vue.statutsParId)) {
-    texte = formatCreneau(c.heureDebut, c.heureFin);
-    classe = 'case case-travail';
-  } else if (statut) {
-    texte = statut.nom;
-    classe = 'case case-statut';
+/** Dit en une ligne ce que l'échange va changer, avant de cliquer. */
+function decrireEchange(vue, { action, jourRepos, creneau }) {
+  const date = (jour) => vue.jours[jour].getUTCDate();
+  const jour = `${NOMS_JOURS[jourRepos].toLowerCase()} ${date(jourRepos)}`;
+  if (action === 'reprendre') return `Travaille samedi ${date(6)}, retrouve son repos du ${jour}`;
+  return creneau
+    ? `Repos samedi ${date(6)}, travaille ${jour}, ${formatCreneau(creneau.heureDebut, creneau.heureFin)}`
+    : `Repos samedi ${date(6)}, son ${jour} ne change pas`;
+}
+
+/**
+ * Met à jour l'apparence des sept cases d'une personne d'après `vue.cases`. Toute la ligne est
+ * repeinte : des jours d'absence qui se suivent forment une seule bande, nommée une seule fois.
+ */
+function peindreLigne(vue, employe) {
+  let absencePrecedente = null;
+  for (let jour = 0; jour < 7; jour++) {
+    const boutonCase = vue.boutons.get(cleCase(employe.id, jour));
+    const c = vue.cases.get(cleCase(employe.id, jour));
+    const statut = c && vue.statutsParId.get(c.statutId);
+    let texte = '';
+    let contenu = [];
+    let classe = 'case case-vide';
+    if (estTravaillee(c, vue.statutsParId)) {
+      texte = formatCreneau(c.heureDebut, c.heureFin);
+      contenu = contenuCreneau(c.heureDebut, c.heureFin, vue.reperes.fermeture);
+      classe = 'case case-travail';
+    } else if (statut) {
+      texte = nomStatut(statut);
+      contenu = estAbsence(statut) && absencePrecedente === statut.id ? [] : [texte];
+      classe = estAbsence(statut) ? 'case case-absence' : 'case case-repos';
+    }
+    absencePrecedente = estAbsence(statut) ? statut.id : null;
+    boutonCase.className = classe;
+    boutonCase.replaceChildren(...contenu);
+    boutonCase.setAttribute('aria-label', `${employe.prenom}, ${NOMS_JOURS[jour].toLowerCase()} : ${texte || 'vide'}`);
   }
-  boutonCase.className = classe;
-  boutonCase.textContent = texte;
-  boutonCase.style.setProperty('--teinte', statut?.couleur ?? 'transparent');
-  boutonCase.setAttribute('aria-label', `${employe.prenom}, ${NOMS_JOURS[jour].toLowerCase()} : ${texte || 'vide'}`);
 }
 
 function peindreTotalLigne(vue, employeId) {
@@ -359,8 +448,9 @@ function peindreTotalLigne(vue, employeId) {
 }
 
 /**
- * Pied de grille : nombre de personnes qui travaillent chaque jour, et total d'heures de
- * l'équipe. Un jour sans fermeture ou sous le minimum est signalé ici, sans rien bloquer.
+ * Pied de grille : combien de personnes travaillent chaque jour, combien tiennent la fermeture, et
+ * le total d'heures de l'équipe. Un jour sous le minimum, ou sans personne à la fermeture, passe en
+ * rouge, sans rien bloquer.
  */
 function peindrePied(vue) {
   if (!vue.pied) return;
@@ -371,20 +461,19 @@ function peindrePied(vue) {
     creneaux[c.jour].push(c);
     heures += dureeHeures(c.heureDebut, c.heureFin);
   }
-  vue.pied.jours.forEach((cellule, jour) => {
+  const nombre = (n) => el('span', { class: 'pied-nombre', text: n > 0 ? String(n) : '' });
+  const signal = (texte) => el('span', { class: 'pied-nombre pied-signal', text: texte });
+  for (let jour = 0; jour < 7; jour++) {
     const { presents, manque, sansFermeture } = signauxDuJour(jour, creneaux[jour], vue.reperes);
-    const fermeture = formatHeures(heureVersMinutes(vue.reperes.fermeture) / 60);
-    const signaux = [
-      sansFermeture && { court: `pas de ${fermeture}`, long: `personne ne finit à ${fermeture}` },
-      manque > 0 && { court: `il en manque ${manque}`, long: `${presents} présents pour un minimum de ${presents + manque}` },
-    ].filter(Boolean);
-    cellule.classList.toggle('jour-signale', signaux.length > 0);
-    cellule.title = signaux.length > 0 ? `${NOMS_JOURS[jour]} : ${signaux.map((s) => s.long).join(', ')}` : '';
-    cellule.replaceChildren(
-      el('span', { class: 'presents-nombre', text: presents > 0 ? String(presents) : '' }),
-      ...signaux.map((s) => el('span', { class: 'presents-signal', text: s.court }))
-    );
-  });
+    const soir = creneaux[jour].filter((c) => tientLaFermeture(c, vue.reperes.fermeture)).length;
+    const nom = NOMS_JOURS[jour];
+    const cellulePresents = vue.pied.presents[jour];
+    cellulePresents.replaceChildren(manque > 0 ? signal(`${presents} sur ${presents + manque}`) : nombre(presents));
+    cellulePresents.title = manque > 0 ? `${nom} : ${presents} présents pour un minimum de ${presents + manque}` : '';
+    const celluleFermeture = vue.pied.fermeture[jour];
+    celluleFermeture.replaceChildren(sansFermeture ? signal('personne') : nombre(soir));
+    celluleFermeture.title = sansFermeture ? `${nom} : personne ne finit à ${formatHeures(heureVersMinutes(vue.reperes.fermeture) / 60)}` : '';
+  }
   vue.pied.total.textContent = heures > 0 ? formatHeures(heures) : '';
 }
 
@@ -410,9 +499,12 @@ async function ecrireCase(vue, employe, jour, contenu) {
     await vue.rafraichir();
     return;
   }
-  peindreCase(vue, employe, jour);
+  peindreLigne(vue, employe);
   peindreTotalLigne(vue, employe.id);
   peindrePied(vue);
+  const actuelle = semaineActuelle();
+  const { annee, numero } = vue;
+  peindreSemaineRuban(vue, vue.lienRuban, { annee, numero }, annee === actuelle.annee && numero === actuelle.numero);
 }
 
 /* ---------- Bulle de saisie d'une case ---------- */
@@ -441,14 +533,18 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
     'div',
     { class: 'editeur-rapides' },
     suggestions.map(({ debut, fin, habituel }) =>
-      el('button', {
-        type: 'button',
-        class: habituel ? 'creneau-rapide creneau-habituel' : 'creneau-rapide',
-        text: formatCreneau(debut, fin),
-        title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
-        'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
-        on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
-      })
+      el(
+        'button',
+        {
+          type: 'button',
+          class: habituel ? 'creneau-rapide creneau-habituel' : 'creneau-rapide',
+          title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
+          'aria-label': formatCreneau(debut, fin),
+          'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
+          on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
+        },
+        contenuCreneau(debut, fin, vue.reperes.fermeture)
+      )
     )
   );
 
@@ -511,10 +607,10 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
     'div',
     { class: 'editeur-horaire' },
     champDebut,
-    el('span', { class: 'editeur-tiret', text: '–' }),
+    el('span', { text: 'à' }),
     champFin,
     duree,
-    el('button', { type: 'button', class: 'bouton bouton-accent bouton-ok', text: 'OK', on: { click: valider } })
+    el('button', { type: 'button', class: 'bouton bouton-accent', text: 'OK', on: { click: valider } })
   );
 
   const statuts = el(
@@ -525,9 +621,8 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
       .map((statut) =>
         el('button', {
           type: 'button',
-          class: 'puce-statut',
-          text: statut.nom,
-          style: { '--teinte': statut.couleur },
+          class: 'bouton-texte',
+          text: nomStatut(statut),
           'aria-pressed': String(!estTravail && actuelle?.statutId === statut.id),
           on: { click: () => enregistrer({ statutId: statut.id, heureDebut: null, heureFin: null }) },
         })
@@ -536,7 +631,9 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
 
   const contenuPressePapiers =
     pressePapiers &&
-    (pressePapiers.heureDebut ? formatCreneau(pressePapiers.heureDebut, pressePapiers.heureFin) : vue.statutsParId.get(pressePapiers.statutId)?.nom);
+    (pressePapiers.heureDebut
+      ? formatCreneau(pressePapiers.heureDebut, pressePapiers.heureFin)
+      : vue.statutsParId.has(pressePapiers.statutId) && nomStatut(vue.statutsParId.get(pressePapiers.statutId)));
   const actions = el(
     'div',
     { class: 'editeur-actions' },
@@ -567,7 +664,7 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
   const bulle = el(
     'div',
     { class: 'editeur', role: 'dialog', 'aria-label': `${employe.prenom}, ${NOMS_JOURS[jour].toLowerCase()}` },
-    el('p', { class: 'editeur-titre', text: `${employe.prenom} · ${NOMS_JOURS[jour].toLowerCase()} ${formatDateCourte(vue.jours[jour])}` }),
+    el('p', { class: 'editeur-titre' }, employe.prenom, el('span', { text: ` ${formatJourLong(vue.jours[jour])}` })),
     suggestions.length > 0 && rapides,
     horaire,
     statuts,
@@ -641,9 +738,9 @@ async function appliquerSemaineType(vue, employe) {
 
 /** Boîte « Semaine entière en absence » : un statut, des jours cochés, une seule validation. */
 async function ouvrirDialogueAbsence(vue, employe) {
-  const absences = vue.statuts.filter((s) => !s.compteCommeTravail && !estRepos(s));
+  const absences = vue.statuts.filter(estAbsence);
   const choix = await ouvrirDialogue(`Absence de ${employe.prenom} sur la semaine ${vue.numero}`, (fermer) => {
-    const selectStatut = el('select', { name: 'statut' }, absences.map((s) => el('option', { value: String(s.id), text: s.nom })));
+    const selectStatut = el('select', { name: 'statut' }, absences.map((s) => el('option', { value: String(s.id), text: nomStatut(s) })));
     const cases = NOMS_JOURS.map((nom, jour) => ({
       jour,
       champ: el('input', { type: 'checkbox', checked: true }),
@@ -705,7 +802,7 @@ function construireBlocRetires(vue) {
   if (vue.retires.length === 0) return null;
   return el(
     'section',
-    { class: 'bloc bloc-retires' },
+    { class: 'bloc-retires' },
     el('h2', { text: 'Retirés de cette semaine' }),
     el(
       'ul',
@@ -913,7 +1010,7 @@ async function ouvrirDialogueDupliquer(vue) {
         },
       },
       el('label', {}, 'Semaine à copier', selectSource),
-      el('label', { class: 'coche' }, cocheAbsences, 'Copier aussi les absences (CP, maladie, formation, férié)'),
+      el('label', { class: 'coche' }, cocheAbsences, 'Copier aussi les absences (congés, maladie, formation, férié)'),
       el('p', { class: 'aide', text: 'Sans cette option, seuls les jours travaillés et les repos sont copiés.' }),
       cibleRenseignee &&
         el('p', {
@@ -961,7 +1058,7 @@ async function ouvrirDialogueAjouter(vue) {
 /* ---------- Notes ---------- */
 
 /** Zone de texte enregistrée seule pendant la frappe, avec une mention discrète une fois écrite. */
-function zoneDeNotes({ titre, aide, valeur, placeholder, enregistrer }) {
+function zoneDeNotes({ titre, valeur, placeholder, enregistrer }) {
   const etat = el('span', { class: 'notes-etat', 'aria-live': 'polite' });
   const zone = el('textarea', { class: 'notes-zone', placeholder, value: valeur, 'aria-label': titre });
   const tache = creerSauvegardeDifferee(async () => {
@@ -973,7 +1070,7 @@ function zoneDeNotes({ titre, aide, valeur, placeholder, enregistrer }) {
     tache.planifier();
   });
   zone.addEventListener('blur', () => tache.vider());
-  return el('section', { class: 'bloc bloc-notes' }, el('div', { class: 'notes-entete' }, el('h2', { text: titre }), etat), aide && el('p', { class: 'aide', text: aide }), zone);
+  return el('section', { class: 'bloc-notes' }, el('div', { class: 'notes-entete' }, el('h2', { text: titre }), etat), zone);
 }
 
 function construireNotes(vue) {
@@ -991,9 +1088,8 @@ function construireNotes(vue) {
     }),
     zoneDeNotes({
       titre: 'Pense-bête',
-      aide: 'Reste affiché sur toutes les semaines.',
       valeur: vue.pensebete,
-      placeholder: 'Ce qui doit rester sous les yeux d’une semaine à l’autre…',
+      placeholder: 'Reste affiché sur toutes les semaines…',
       enregistrer: (texte) => ecrireMeta('pensebete', texte),
     })
   );

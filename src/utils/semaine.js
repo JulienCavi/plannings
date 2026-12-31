@@ -99,6 +99,11 @@ export function formatDateCourte(date) {
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 }
 
+/** « mardi 26 janvier » */
+export function formatJourLong(date) {
+  return date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+}
+
 /** « du 15 au 21 novembre 2026 », ou « du 29 novembre au 5 décembre 2026 » à cheval sur deux mois. */
 export function formatPeriode(debut, fin) {
   const jour = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', timeZone: 'UTC' });

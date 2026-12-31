@@ -1,0 +1,46 @@
+/* La feuille de l'équipe, à l'écran comme sur le papier : l'aperçu montre exactement ce qui sort
+   de l'imprimante. Un vrai tableau de service, pas une interface posée sur du papier : une police
+   neutre, une grille fine, aucune couleur. Volontairement indépendante du style de l'application. */
+.feuille-export {
+  width: 297mm;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 12mm;
+  border: 1px solid var(--filet);
+  background: #fff;
+  color: #22201d;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  line-height: 1.45;
+}
+
+.entete-export { margin-bottom: 5mm; text-align: center; }
+.entete-export h1 {
+  font-family: Georgia, 'Times New Roman', Cambria, serif;
+  font-size: 15pt;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #000;
+}
+.entete-export-dates { font-size: 10pt; font-weight: 500; letter-spacing: 0.02em; color: #333; font-variant-numeric: tabular-nums; }
+
+.table-export { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid #000; overflow: hidden; }
+.table-export th { padding: 1.5mm 1mm; border: none; border-bottom: 1px solid #000; border-right: 1px solid #ddd; background: #fff; color: #000; font-size: 9pt; font-weight: 600; }
+.table-export th:first-child { width: 9rem; }
+.table-export th:last-child { border-right: none; }
+.table-export th .jour-date { display: block; font-size: 7.5pt; font-weight: 400; color: #666; opacity: 0.85; font-variant-numeric: tabular-nums; }
+
+/* La hauteur des lignes et le corps du texte viennent de l'écran Aperçu : ils se resserrent quand
+   l'équipe est nombreuse, pour que tout tienne sur une page. */
+.table-export td { height: var(--hauteur-ligne, 9.2mm); padding: 0 1.5mm; border: none; border-bottom: 1px solid #ddd; border-right: 1px solid #ddd; font-size: var(--corps-impression, 10.5pt); line-height: 1.1; text-align: center; }
+.table-export td:last-child { border-right: none; }
+.table-export tbody tr:last-child td { border-bottom: none; }
+.table-export .nom-export { padding-left: 2.5mm; border-right: 1px solid #000; font-weight: 600; text-align: left; }
+.case-aucune { color: #bbb; }
+
+/* Un créneau travaillé se distingue par sa graisse, un repos ou une absence par son gris. */
+.badge-export { color: #666; }
+.badge-travail { color: #000; font-weight: 600; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+
+.pied-export { margin-top: 1rem; text-align: right; font-size: 0.78rem; color: #666; }

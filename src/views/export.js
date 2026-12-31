@@ -29,8 +29,8 @@ export async function afficher(conteneur, params) {
       jours.map((_, jour) => {
         const c = casesParCle.get(`${employe.id}-${jour}`);
         const statut = c && statutsParId.get(c.statutId);
-        if (estTravaillee(c, statutsParId)) return el('td', {}, construireBadge(`${c.heureDebut}–${c.heureFin}`, statut, true));
-        if (statut) return el('td', {}, construireBadge(statut.nom, statut, false));
+        if (estTravaillee(c, statutsParId)) return el('td', {}, construireBadge(`${c.heureDebut}–${c.heureFin}`, true));
+        if (statut) return el('td', {}, construireBadge(statut.nom, false));
         return el('td', { class: 'case-aucune', text: '—' });
       })
     )
@@ -84,10 +84,9 @@ export async function afficher(conteneur, params) {
   );
 }
 
-function construireBadge(texte, statut, estTravail) {
+function construireBadge(texte, estTravail) {
   return el('span', {
     class: estTravail ? 'badge-export badge-travail' : 'badge-export',
     text: texte,
-    style: { '--teinte': statut.couleur },
   });
 }

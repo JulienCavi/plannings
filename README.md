@@ -44,18 +44,34 @@ Les fichiers d'export contiennent des données personnelles : ils sont exclus du
   (pas de framework, pas de virtual DOM).
 - `src/utils/` — calcul des semaines ISO, calcul des horaires/heures et lecture des heures tapées
   librement (`analyserHeure`), calcul de l'effectif visible d'une semaine, créneaux proposés en un
-  clic (`creneaux.js`), sauvegarde différée des notes (`differe.js`).
+  clic (`creneaux.js`), semaines du trimestre et leur état (`ruban.js`), sauvegarde différée des
+  notes (`differe.js`).
 - `src/ui/` — briques d'interface partagées par les écrans : création d'éléments (`dom.js`),
   boîtes de dialogue et confirmation (`dialogue.js`), bulle de saisie et menus (`flottant.js`),
-  messages brefs (`toast.js`).
+  messages brefs (`toast.js`), écriture d'un créneau (`creneau.js`).
 - `tests/` — tests automatiques (`npm test`).
-- `src/styles/` — `main.css` (variables + mise en page) et `print.css` (impression A4 paysage).
+- `src/styles/` — `main.css` (l'application), `feuille.css` (la feuille de l'aperçu équipe, la même à
+  l'écran et sur papier) et `print.css` (réglages d'impression A4 paysage).
 - `src/main.js` — routeur minimal basé sur le hash de l'URL (`#/planning?annee=…&semaine=…`), et
   point d'entrée de la vérification de version des données au démarrage. Chaque écran se construit
   dans un conteneur détaché, mis en place seulement s'il correspond encore à la dernière navigation
   demandée. Toute erreur non traitée est affichée à l'écran.
 
+## Direction visuelle
+
+Une seule police (Lucida Console, présente sur Windows), une seule graisse, presque une seule taille,
+des filets fins et des coins nets. Le noir plein est réservé à ce qu'il faut trouver tout de suite :
+la semaine affichée, les fins à la fermeture, l'action principale. Le rouge ne sert qu'à ce qui demande
+un regard (jour hors repères, export à faire, action qui supprime). La feuille imprimée garde son
+propre dessin et ne dépend pas de ce style.
+
 ## Écran Planning
+
+- **Ruban des semaines** : les semaines du trimestre, à portée de clic. Trait plein quand la semaine
+  est remplie (la moitié de l'équipe au moins a quelque chose de saisi, et des gens travaillent),
+  pointillé sinon, carré rouge quand un jour sort des repères. Une semaine passée n'est jamais signalée.
+- **Lecture de la grille** : l'heure de fin est sur un bloc noir quand la personne tient la fermeture ;
+  des jours d'absence qui se suivent forment une seule bande. La ligne et le jour survolés s'éclairent.
 
 - **Saisie d'une case** : la bulle propose les créneaux en un clic (le créneau habituel de la
   personne ce jour-là d'après sa semaine type, puis les plus fréquents des douze dernières semaines
@@ -63,26 +79,32 @@ Les fichiers d'export contiennent des données personnelles : ils sont exclus du
   Les champs d'heure ne sont enregistrés qu'à la validation : Entrée, bouton OK, ou clic en dehors
   quand les deux heures sont valides. Échap annule. Seule la case modifiée est repeinte, avec le
   total de la ligne et le pied de grille.
-- **Actions d'une ligne** (menu « ⋯ ») : appliquer la semaine type, semaine entière en absence
+- **Actions d'une ligne** (clic sur le prénom) : appliquer la semaine type, semaine entière en absence
   (statut + jours cochés), vider la semaine de la personne, la retirer de la semaine.
 - **Semaines types** : remplit la semaine affichée, ou toutes les semaines jusqu'à celle choisie
   (six mois au plus), avec la semaine type de chacun. Seules les cases vides sont remplies : les
   congés et les horaires déjà saisis ne bougent pas. Remplacer l'existant reste possible, sur une
   seule semaine à la fois. L'opération s'annule d'un clic juste après.
-- **Donner son samedi** (menu « ⋯ » d'une ligne) : le samedi passe en repos et le jour de repos
+- **Donner son samedi** (clic sur le prénom) : le samedi passe en repos et le jour de repos
   habituel, lu dans la semaine type, devient travaillé avec le créneau courant de l'équipe ce
   jour-là. « Reprendre son samedi » fait l'inverse. Une absence n'est jamais écrasée.
 - **Dupliquer** : copie par défaut les jours travaillés et les repos ; une case à cocher ajoute les
-  absences (CP, maladie, formation, férié).
-- **Pied de grille** : nombre de personnes présentes par jour et total d'heures de l'équipe. Un jour
-  se colore si personne ne finit à l'heure de fermeture ou si l'effectif est sous le minimum
-  (seuils dans Réglages). C'est un simple signal, jamais un blocage, absent de l'aperçu équipe. Il
+  absences (congés, maladie, formation, férié).
+- **Pied de grille** : nombre de personnes présentes par jour, nombre de personnes à la fermeture et
+  total d'heures de l'équipe. Un jour passe en rouge si personne ne finit à l'heure de fermeture ou si
+  l'effectif est sous le minimum (seuils dans Réglages). C'est un simple signal, jamais un blocage, absent de l'aperçu équipe. Il
   ne connaît ni les contrats, ni les pauses, ni les heures dues, volontairement. Cette exception à
   la règle « aucune alerte » de la V4 a été décidée le 31/12/2026.
 - **Notes** : enregistrées pendant la frappe. Les notes de la semaine vivent dans `semaines.notes` ;
   le pense-bête, affiché sur toutes les semaines, vit dans la table `meta`.
 
 Toutes les données vivent dans IndexedDB. Réglages → Exporter/Importer sert de sauvegarde unique.
+
+## Écran Employés
+
+La semaine type de chacun, dans la même grille que le planning. Un clic sur un jour ouvre la semaine
+type à ce jour ; un clic sur le nom ouvre le reste (renommer, marquer parti, supprimer une personne qui
+n'a aucune case).
 
 ## Modèle de données (version 4)
 

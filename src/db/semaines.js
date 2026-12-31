@@ -1,5 +1,6 @@
 import { db } from './database.js';
 import { listerSemaineIdsAvecCases } from './cases.js';
+import { cleSemaine } from '../utils/semaine.js';
 
 const plusRecentesDAbord = (a, b) => b.annee - a.annee || b.numeroSemaine - a.numeroSemaine;
 
@@ -77,4 +78,19 @@ export async function listerSemainesArchivees() {
 export async function listerSemainesRenseignees() {
   const [semaines, idsAvecCases] = await Promise.all([db.semaines.toArray(), listerSemaineIdsAvecCases()]);
   return semaines.filter((s) => idsAvecCases.has(s.id)).sort(plusRecentesDAbord);
+}
+
+/**
+ * Lit d'un coup plusieurs semaines et leurs cases, pour le ruban. Rend une Map clé de semaine →
+ * `{ semaine, cases }` ; une semaine jamais écrite en base n'y figure pas. Lecture seule.
+ */
+export async function lireSemainesAvecCases(liste) {
+  const semaines = await db.semaines
+    .where('[annee+numeroSemaine]')
+    .anyOf(liste.map(({ annee, numero }) => [annee, numero]))
+    .toArray();
+  const parId = new Map(semaines.map((semaine) => [semaine.id, { semaine, cases: [] }]));
+  const cases = await db.cases.where('semaineId').anyOf([...parId.keys()]).toArray();
+  for (const c of cases) parId.get(c.semaineId).cases.push(c);
+  return new Map([...parId.values()].map((entree) => [cleSemaine(entree.semaine.annee, entree.semaine.numeroSemaine), entree]));
 }

@@ -22,7 +22,7 @@ export async function afficher(conteneur) {
         el('p', { text: 'Aucune semaine archivée pour l’instant.' }),
         el('p', {
           class: 'etat-vide-sous-texte',
-          text: 'Archiver une semaine terminée la passe en lecture seule. Cela se fait depuis le menu « ⋯ » de l’écran Planning.',
+          text: 'Archiver une semaine terminée la passe en lecture seule. Cela se fait depuis le menu « ... » de l’écran Planning.',
         })
       )
     );
@@ -45,7 +45,7 @@ export async function afficher(conteneur) {
     return el(
       'tr',
       {},
-      el('td', {}, el('a', { class: 'lien-semaine', href: lien, text: `Semaine ${semaine.numeroSemaine}` })),
+      el('td', {}, el('a', { class: 'lien', href: lien, text: `Semaine ${semaine.numeroSemaine}` })),
       el('td', { text: formatPeriode(jours[0], jours[6]) }),
       el('td', { class: 'nombre', text: String(effectif.length) }),
       el('td', { class: 'nombre', text: formatHeures(totalHeures) }),

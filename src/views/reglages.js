@@ -88,7 +88,7 @@ export async function afficher(conteneur) {
       el('header', { class: 'entete-page' }, el('h1', { text: 'Réglages' })),
       el(
         'section',
-        { class: 'bloc bloc-sauvegarde' },
+        { class: 'bloc-reglage' },
         el('h2', { text: 'Sauvegarde' }),
         el('p', {
           text: 'Toutes les données (employés, semaines, planning) vivent uniquement dans ce navigateur, sur cet ordinateur. Le fichier d’export est votre seule sauvegarde : exportez régulièrement.',
@@ -96,9 +96,9 @@ export async function afficher(conteneur) {
         etatExport,
         el(
           'div',
-          { class: 'rangee-boutons' },
+          { class: 'groupe-boutons' },
           bouton('Exporter les données', { variante: 'accent', on: exporter }),
-          bouton('Importer un fichier…', {
+          bouton('Importer un fichier', {
             on: () => {
               champFichier.value = '';
               champFichier.click();
@@ -123,7 +123,7 @@ export async function afficher(conteneur) {
 function construireReperes(initiaux) {
   let reperes = initiaux;
   const etat = el('p', { class: 'message-statut', role: 'status' });
-  const nombre = (cle) => el('input', { type: 'number', class: 'champ-nombre', min: 0, max: 99, step: 1, value: String(initiaux[cle]) });
+  const nombre = (cle) => el('input', { type: 'number', class: 'champ-heure', min: 0, max: 99, step: 1, value: String(initiaux[cle]) });
   const champs = {
     actif: el('input', { type: 'checkbox', checked: initiaux.actif }),
     semaine: nombre('semaine'),
@@ -155,9 +155,9 @@ function construireReperes(initiaux) {
   majActivation();
   return el(
     'section',
-    { class: 'bloc bloc-sauvegarde bloc-reperes', on: { change: enregistrer } },
+    { class: 'bloc-reglage bloc-reperes', on: { change: enregistrer } },
     el('h2', { text: 'Repères du planning' }),
-    el('p', { text: 'La ligne « Présents » se colore quand un jour sort de ces repères. Rien n’est bloqué, et rien n’apparaît sur l’aperçu équipe.' }),
+    el('p', { text: 'Sous la grille, un jour passe en rouge quand il sort de ces repères, et sa semaine porte un carré rouge en haut. Rien n’est bloqué, et rien n’apparaît sur l’aperçu équipe.' }),
     el('label', { class: 'coche' }, champs.actif, 'Afficher les signaux'),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents, du lundi au vendredi', champs.semaine),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents le samedi', champs.samedi),

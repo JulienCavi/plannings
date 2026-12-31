@@ -3,7 +3,7 @@ import { el } from './dom.js';
 let zone = null;
 
 /**
- * Affiche un message bref en bas de l'écran. Les erreurs restent plus longtemps et sont
+ * Affiche un message bref en haut de l'écran. Les erreurs restent plus longtemps et sont
  * annoncées immédiatement aux lecteurs d'écran. `annuler`, s'il est fourni, ajoute un bouton
  * « Annuler » qui rejoue la fonction donnée puis ferme le message.
  */

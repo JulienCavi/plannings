@@ -20,7 +20,9 @@ function positionner(flottant, ancre) {
   const basLibre = fenetre.clientHeight - rect.bottom;
   const auDessus = basLibre < hauteur + marge && hautLibre > basLibre;
   const haut = auDessus ? rect.top - hauteur - 6 : rect.bottom + 6;
-  const gauche = Math.min(Math.max(marge, rect.left), fenetre.clientWidth - largeur - marge);
+  // Trop près du bord droit : on s'aligne sur la droite de l'ancre plutôt que de déborder d'elle.
+  const souhaite = rect.left + largeur > fenetre.clientWidth - marge ? rect.right - largeur : rect.left;
+  const gauche = Math.min(Math.max(marge, souhaite), fenetre.clientWidth - largeur - marge);
   flottant.style.top = `${haut + window.scrollY}px`;
   flottant.style.left = `${gauche + window.scrollX}px`;
   flottant.classList.toggle('flottant-au-dessus', auDessus);
@@ -75,30 +77,35 @@ export function clicVientDeFermer(ancre) {
 /**
  * Ouvre un petit menu d'actions sous `ancre`.
  * @param {HTMLElement} ancre
- * @param {Array<{libelle: string, action: Function, danger?: boolean, desactive?: boolean}|null>} entrees
- *   `null` insère un séparateur.
+ * @param {Array<{libelle: string, detail?: string, action: Function, danger?: boolean, desactive?: boolean}|null>} entrees
+ *   `detail` : une ligne d'explication sous le libellé ; `null` insère un séparateur.
+ * @param {{titre?: string}} [options] `titre` : de qui, ou de quoi, parle ce menu
  */
-export function ouvrirMenu(ancre, entrees) {
-  const menu = el('div', { class: 'menu', role: 'menu' });
+export function ouvrirMenu(ancre, entrees, { titre } = {}) {
+  const menu = el('div', { class: 'menu', role: 'menu', 'aria-label': titre }, titre && el('p', { class: 'menu-titre', text: titre }));
   for (const entree of entrees) {
     if (!entree) {
       menu.append(el('hr'));
       continue;
     }
     menu.append(
-      el('button', {
-        type: 'button',
-        role: 'menuitem',
-        class: entree.danger ? 'menu-entree menu-entree-danger' : 'menu-entree',
-        text: entree.libelle,
-        disabled: Boolean(entree.desactive),
-        on: {
-          click: () => {
-            fermerFlottant('action');
-            entree.action();
+      el(
+        'button',
+        {
+          type: 'button',
+          role: 'menuitem',
+          class: entree.danger ? 'menu-entree menu-entree-danger' : 'menu-entree',
+          disabled: Boolean(entree.desactive),
+          on: {
+            click: () => {
+              fermerFlottant('action');
+              entree.action();
+            },
           },
         },
-      })
+        entree.libelle,
+        entree.detail && el('small', { text: entree.detail })
+      )
     );
   }
   if (clicVientDeFermer(ancre)) return;

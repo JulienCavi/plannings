@@ -9,16 +9,27 @@ import {
 } from '../db/employes.js';
 import { listerEmployeIdsAvecCases } from '../db/cases.js';
 import { listerStatuts } from '../db/statuts.js';
+import { lireMeta } from '../db/meta.js';
 import { NOMS_JOURS, semaineActuelle, semaineVoisine, cleSemaine, depuisCleSemaine } from '../utils/semaine.js';
-import { analyserHeure, dureeHeures, formatHeures } from '../utils/horaire.js';
+import { analyserHeure, dureeHeures, estTravaillee, formatHeures } from '../utils/horaire.js';
+import { normaliserReperes } from '../utils/reperes.js';
+import { nomStatut, estAbsence } from '../utils/statuts.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
+import { ouvrirMenu } from '../ui/flottant.js';
+import { contenuCreneau } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 const nomComplet = (employe) => `${employe.prenom} ${employe.nom}`.trim();
 
 export async function afficher(conteneur) {
-  const [tous, idsAvecCases, statuts] = await Promise.all([listerEmployes(), listerEmployeIdsAvecCases(), listerStatuts()]);
+  const [tous, idsAvecCases, statuts, reperes] = await Promise.all([
+    listerEmployes(),
+    listerEmployeIdsAvecCases(),
+    listerStatuts(),
+    lireMeta('reperes'),
+  ]);
+  const { fermeture } = normaliserReperes(reperes);
   const statutsParId = new Map(statuts.map((s) => [s.id, s]));
   const { annee, numero } = semaineActuelle();
   const cleActuelle = cleSemaine(annee, numero);
@@ -47,50 +58,111 @@ export async function afficher(conteneur) {
       )
     );
   } else {
-    page.append(construireListe(`Dans l’équipe (${dansEquipe.length})`, dansEquipe, false));
-    if (partis.length > 0) page.append(construireListe(`Partis (${partis.length})`, partis, true));
+    page.append(
+      el('p', { class: 'aide', text: `${dansEquipe.length} dans l’équipe. Cliquez sur un jour pour changer la semaine type, sur un nom pour le reste.` }),
+      construireGrilleTypes(dansEquipe)
+    );
+    if (partis.length > 0) page.append(construirePartis(partis));
   }
   conteneur.replaceChildren(page);
 
-  /** Résumé d'une semaine type : « 5 jours · 37h30 », ou une invitation à la définir. */
-  function resumeSemaineType(employe) {
-    const entrees = (employe.semaineType ?? []).filter(Boolean);
-    const travailles = entrees.filter((e) => statutsParId.get(e.statutId)?.compteCommeTravail && e.heureDebut && e.heureFin);
-    if (travailles.length === 0) return 'Semaine type à définir';
-    const heures = travailles.reduce((total, e) => total + dureeHeures(e.heureDebut, e.heureFin), 0);
-    return `${travailles.length} jour${travailles.length > 1 ? 's' : ''} · ${formatHeures(heures)}`;
+  /** La semaine type de chacun, dans la même grille que le planning. */
+  function construireGrilleTypes(liste) {
+    return el(
+      'div',
+      { class: 'cadre-grille' },
+      el(
+        'table',
+        { class: 'grille grille-types' },
+        el(
+          'thead',
+          {},
+          el(
+            'tr',
+            {},
+            el('th', { class: 'col-employe', scope: 'col', text: 'Équipe' }),
+            NOMS_JOURS.map((nom) => el('th', { class: 'col-jour', scope: 'col', text: nom.toLowerCase() })),
+            el('th', { class: 'col-total', scope: 'col', text: 'Total' })
+          )
+        ),
+        el('tbody', {}, liste.map(construireLigneType))
+      )
+    );
   }
 
-  function construireListe(titre, liste, estParti) {
+  function construireLigneType(employe) {
+    const entrees = Array.from({ length: 7 }, (_, jour) => employe.semaineType?.[jour] ?? null);
+    const heures = entrees.reduce((total, e) => total + (estTravaillee(e, statutsParId) ? dureeHeures(e.heureDebut, e.heureFin) : 0), 0);
+    const caseJour = (jour, classe, contenu, texte) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          class: `case ${classe}`,
+          'aria-label': `Semaine type de ${employe.prenom}, ${NOMS_JOURS[jour].toLowerCase()} : ${texte}`,
+          on: { click: () => ouvrirDialogueSemaineType(employe, jour) },
+        },
+        contenu
+      );
+    let cellules;
+    if (!entrees.some(Boolean)) {
+      cellules = el('td', { colSpan: 7 }, caseJour(0, 'case-repos', 'Semaine type à définir', 'à définir'));
+    } else {
+      let absencePrecedente = null;
+      cellules = entrees.map((entree, jour) => {
+        const statut = entree && statutsParId.get(entree.statutId);
+        const suite = estAbsence(statut) && absencePrecedente === statut.id;
+        absencePrecedente = estAbsence(statut) ? statut.id : null;
+        if (estTravaillee(entree, statutsParId)) {
+          return el('td', {}, caseJour(jour, 'case-travail', contenuCreneau(entree.heureDebut, entree.heureFin, fermeture), `${entree.heureDebut} à ${entree.heureFin}`));
+        }
+        if (!statut) return el('td', {}, caseJour(jour, 'case-vide', [], 'non défini'));
+        const nom = nomStatut(statut);
+        return el('td', {}, caseJour(jour, estAbsence(statut) ? 'case-absence' : 'case-repos', suite ? [] : nom, nom));
+      });
+    }
+    return el('tr', {}, el('th', { class: 'col-employe', scope: 'row' }, boutonPersonne(employe, false)), cellules, el('td', { class: 'col-total', text: heures > 0 ? formatHeures(heures) : '' }));
+  }
+
+  /** Nom cliquable : il ouvre les actions sur la personne. */
+  function boutonPersonne(employe, estParti) {
+    const nom = nomComplet(employe);
+    const ancre = el(
+      'button',
+      { type: 'button', class: 'personne', title: `Actions pour ${nom}`, 'aria-label': `Actions pour ${nom}`, 'aria-haspopup': 'menu' },
+      el('span', { class: 'personne-nom', text: nom }),
+      el('span', { class: 'personne-plus', 'aria-hidden': 'true', text: '...' })
+    );
+    ancre.addEventListener('click', () =>
+      ouvrirMenu(
+        ancre,
+        [
+          { libelle: 'Modifier sa semaine type', action: () => ouvrirDialogueSemaineType(employe) },
+          { libelle: 'Renommer', action: () => ouvrirDialogueEmploye(employe) },
+          estParti
+            ? { libelle: 'Réintégrer dans l’équipe', action: () => reintegrer(employe) }
+            : { libelle: 'Marquer parti', detail: 'Ses anciens plannings sont conservés', action: () => marquerParti(employe) },
+          !idsAvecCases.has(employe.id) && { libelle: 'Supprimer', danger: true, action: () => supprimer(employe) },
+        ].filter(Boolean),
+        { titre: nom }
+      )
+    );
+    return ancre;
+  }
+
+  function construirePartis(liste) {
     const lignes = liste.map((employe) => {
-      const celluleNom = el('td', {}, el('span', { class: 'nom-employe', text: nomComplet(employe) }));
       // finCle: 0 est une sentinelle (aucune période de présence), pas une semaine réelle : pas de mention dans ce cas.
-      if (estParti && employe.finCle) {
-        const { annee: a, numero: n } = depuisCleSemaine(employe.finCle);
-        celluleNom.append(el('span', { class: 'mention', text: `dernière semaine dans l’équipe : ${n} de ${a}` }));
-      }
+      const fin = employe.finCle ? depuisCleSemaine(employe.finCle) : null;
       return el(
         'tr',
-        { class: estParti ? 'ligne-partie' : '' },
-        celluleNom,
-        el('td', { class: 'cellule-resume', text: resumeSemaineType(employe) }),
-        el(
-          'td',
-          { class: 'cellule-actions' },
-          el('button', { type: 'button', class: 'bouton-texte', text: 'Semaine type', on: { click: () => ouvrirDialogueSemaineType(employe) } }),
-          el('button', { type: 'button', class: 'bouton-texte', text: 'Renommer', on: { click: () => ouvrirDialogueEmploye(employe) } }),
-          el('button', {
-            type: 'button',
-            class: 'bouton-texte',
-            text: estParti ? 'Réintégrer' : 'Marquer parti',
-            on: { click: () => (estParti ? reintegrer(employe) : marquerParti(employe)) },
-          }),
-          !idsAvecCases.has(employe.id) &&
-            el('button', { type: 'button', class: 'bouton-texte bouton-texte-danger', text: 'Supprimer', on: { click: () => supprimer(employe) } })
-        )
+        {},
+        el('th', { class: 'col-employe', scope: 'row' }, boutonPersonne(employe, true)),
+        el('td', { text: fin ? `Dernière semaine : ${fin.numero} de ${fin.annee}` : '' }),
+        el('td', { class: 'cellule-actions' }, el('button', { type: 'button', class: 'bouton-texte', text: 'Réintégrer', on: { click: () => reintegrer(employe) } }))
       );
     });
-    return el('section', { class: 'section-employes' }, el('h2', { text: titre }), el('table', { class: 'table-liste' }, el('tbody', {}, lignes)));
+    return el('section', { class: 'section-partis' }, el('h2', { text: `Partis (${liste.length})` }), el('table', { class: 'table-liste' }, el('tbody', {}, lignes)));
   }
 
   async function marquerParti(employe) {
@@ -146,12 +218,13 @@ export async function afficher(conteneur) {
     rafraichir();
   }
 
-  async function ouvrirDialogueSemaineType(employe) {
+  /** `jourVise` : le jour cliqué dans la grille, prêt à être modifié. */
+  async function ouvrirDialogueSemaineType(employe, jourVise = 0) {
     const modele = Array.isArray(employe.semaineType) && employe.semaineType.length === 7 ? employe.semaineType : Array(7).fill(null);
     const nouveau = await ouvrirDialogue(
       `Semaine type de ${employe.prenom}`,
       (fermer) => {
-        const lignes = NOMS_JOURS.map((nomJour, jour) => construireLigneJourType(nomJour, modele[jour], statuts));
+        const lignes = NOMS_JOURS.map((nomJour, jour) => construireLigneJourType(nomJour, modele[jour], statuts, jour === jourVise));
         const total = el('p', { class: 'aide' });
         const majTotal = () => {
           const heures = lignes.reduce((somme, l) => somme + l.heures(), 0);
@@ -200,12 +273,12 @@ export async function afficher(conteneur) {
 }
 
 /** Construit une ligne éditable (statut + horaires) pour un jour de la semaine type. */
-function construireLigneJourType(nomJour, entree, statuts) {
+function construireLigneJourType(nomJour, entree, statuts, vise) {
   const selectStatut = el(
     'select',
-    { 'aria-label': `Statut du ${nomJour.toLowerCase()}` },
+    { 'aria-label': `Statut du ${nomJour.toLowerCase()}`, autofocus: vise },
     el('option', { value: '', text: 'Non défini' }),
-    statuts.map((s) => el('option', { value: String(s.id), text: s.nom, selected: entree?.statutId === s.id }))
+    statuts.map((s) => el('option', { value: String(s.id), text: nomStatut(s), selected: entree?.statutId === s.id }))
   );
   const champ = (libelle, valeur) =>
     el('input', {
