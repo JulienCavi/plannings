@@ -8,7 +8,7 @@ const SEMAINES_POUR_CRENEAUX = 12;
 let compteurCreneaux = null;
 
 /** Ne garde que les trois champs de contenu d'une case (écarte tout champ parasite de l'appelant). */
-function contenuCase({ statutId, heureDebut, heureFin }) {
+export function contenuCase({ statutId, heureDebut, heureFin }) {
   return { statutId, heureDebut: heureDebut ?? null, heureFin: heureFin ?? null };
 }
 
@@ -52,7 +52,8 @@ export function oublierCompteurCreneaux() {
   compteurCreneaux = null;
 }
 
-async function noterCreneaux(liste) {
+/** Tient à jour les créneaux proposés après une écriture groupée. */
+export async function noterCreneaux(liste) {
   if (!compteurCreneaux) return;
   const compteur = await compteurCreneaux;
   for (const c of liste) ajouterCreneau(compteur, c.heureDebut, c.heureFin);
@@ -126,4 +127,14 @@ export async function dupliquerSemaine(semaineSourceId, semaineCibleId, employeI
   });
   await noterCreneaux(nouvellesCases);
   return nouvellesCases.length;
+}
+
+/** Remet des cases dans un état antérieur : `contenu` les réécrit, `null` les efface (une transaction). */
+export async function restaurerCases(semaineId, liste) {
+  await db.transaction('rw', db.cases, async () => {
+    for (const { employeId, jour, contenu } of liste) {
+      if (contenu) await enregistrerCases(semaineId, [{ employeId, jour, ...contenu }]);
+      else await supprimerCase(semaineId, employeId, jour);
+    }
+  });
 }

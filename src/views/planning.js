@@ -15,8 +15,10 @@ import {
   supprimerCase,
   supprimerCasesEmploye,
   dupliquerSemaine,
+  restaurerCases,
   obtenirCompteurCreneaux,
 } from '../db/cases.js';
+import { lirePourRemplissage, remplirSemaines, annulerRemplissage } from '../db/remplissage.js';
 import { listerEmployes } from '../db/employes.js';
 import { listerStatuts } from '../db/statuts.js';
 import { lireMeta, ecrireMeta } from '../db/meta.js';
@@ -31,9 +33,12 @@ import {
   formatDateCourte,
   formatPeriode,
 } from '../utils/semaine.js';
-import { analyserHeure, dureeHeures, formatHeures, estTravaillee } from '../utils/horaire.js';
+import { analyserHeure, dureeHeures, formatHeures, estTravaillee, heureVersMinutes } from '../utils/horaire.js';
 import { effectifVisible } from '../utils/effectif.js';
 import { creneauxSuggeres } from '../utils/creneaux.js';
+import { normaliserReperes, signauxDuJour } from '../utils/reperes.js';
+import { preparerEchangeSamedi } from '../utils/samedi.js';
+import { casesDeSemaineType, preparerRemplissage, semainesEntre } from '../utils/remplissage.js';
 import { creerSauvegardeDifferee } from '../utils/differe.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
@@ -42,6 +47,9 @@ import { notifier } from '../ui/toast.js';
 
 /** Contenu de la dernière case copiée ; conservé d'une semaine à l'autre. */
 let pressePapiers = null;
+
+/** Nombre de semaines proposées au-delà de la semaine affichée pour un remplissage groupé (six mois). */
+const SEMAINES_REMPLISSAGE = 26;
 
 const cleCase = (employeId, jour) => `${employeId}-${jour}`;
 const formatCreneau = (debut, fin) => `${debut}–${fin}`;
@@ -63,12 +71,13 @@ export async function afficher(conteneur, params) {
 async function dessiner(conteneur, annee, numero) {
   fermerFlottant();
   const semaineExistante = await obtenirSemaine(annee, numero);
-  const [tousEmployes, statuts, listeCases, compteurCreneaux, pensebete] = await Promise.all([
+  const [tousEmployes, statuts, listeCases, compteurCreneaux, pensebete, reperes] = await Promise.all([
     listerEmployes(),
     listerStatuts(),
     semaineExistante ? listerCasesSemaine(semaineExistante.id) : [],
     obtenirCompteurCreneaux(),
     lireMeta('pensebete'),
+    lireMeta('reperes'),
   ]);
 
   const effectif = effectifVisible(tousEmployes, annee, numero, semaineExistante, listeCases);
@@ -85,6 +94,8 @@ async function dessiner(conteneur, annee, numero) {
     statutTravail: statuts.find((s) => s.compteCommeTravail),
     compteurCreneaux,
     pensebete: pensebete ?? '',
+    reperes: normaliserReperes(reperes),
+    tousEmployes,
     effectif,
     retires: tousEmployes.filter((e) => idsRetires.has(e.id)),
     candidatsAjout: tousEmployes.filter((e) => !idsVisibles.has(e.id) && !idsRetires.has(e.id)),
@@ -94,6 +105,8 @@ async function dessiner(conteneur, annee, numero) {
     totaux: new Map(),
     pied: null,
     rafraichir: () => dessiner(conteneur, annee, numero),
+    /** Faux dès que l'on a changé d'écran : une annulation tardive ne doit pas repeindre par-dessus. */
+    estAffichee: () => conteneur.isConnected,
   };
   let promesseId = null;
   /** Crée la ligne « semaine » en base si elle n'existe pas encore. À appeler avant tout vrai écrit. */
@@ -167,10 +180,10 @@ function construireEntete(vue) {
   const actions = el(
     'div',
     { class: 'actions-semaine' },
-    bouton('Semaines types', {
+    bouton('Semaines types…', {
       disabled: semaine.archivee,
-      title: 'Remplir la grille avec la semaine type de chacun',
-      on: () => remplirAvecSemainesTypes(vue),
+      title: 'Remplir cette semaine, ou plusieurs d’un coup, avec la semaine type de chacun',
+      on: () => ouvrirDialogueRemplir(vue),
     }),
     bouton('Dupliquer…', { disabled: semaine.archivee, on: () => ouvrirDialogueDupliquer(vue) }),
     el('a', { class: 'bouton bouton-accent', href: `#/export?annee=${annee}&semaine=${numero}`, text: 'Aperçu équipe' }),
@@ -211,7 +224,7 @@ function construireBandeauVide(vue) {
     el(
       'div',
       { class: 'bandeau-actions' },
-      bouton('Remplir avec les semaines types', { variante: 'accent', on: () => remplirAvecSemainesTypes(vue) }),
+      bouton('Remplir avec les semaines types', { variante: 'accent', on: () => remplirCetteSemaine(vue) }),
       boutonPrecedente,
       bouton('Dupliquer une autre semaine…', { on: () => ouvrirDialogueDupliquer(vue) })
     )
@@ -295,15 +308,21 @@ function construireCelluleEmploye(vue, employe, motif) {
     'aria-label': `Actions pour ${employe.prenom}`,
     'aria-haspopup': 'menu',
   });
-  boutonMenu.addEventListener('click', () =>
+  boutonMenu.addEventListener('click', () => {
+    const echange = calculerEchangeSamedi(vue, employe);
     ouvrirMenu(boutonMenu, [
+      echange && {
+        libelle: echange.action === 'donner' ? 'Donner son samedi' : 'Reprendre son samedi',
+        action: () => echangerSamedi(vue, employe, echange),
+      },
+      echange && null,
       { libelle: 'Appliquer sa semaine type', action: () => appliquerSemaineType(vue, employe), desactive: !aSemaineType },
       { libelle: 'Semaine entière en absence…', action: () => ouvrirDialogueAbsence(vue, employe) },
       { libelle: 'Vider sa semaine', action: () => viderSemaineEmploye(vue, employe), desactive: !aDesCases() },
       null,
       { libelle: 'Retirer de cette semaine', action: () => retirerDeLaSemaine(vue, employe) },
-    ])
-  );
+    ].slice(echange ? 0 : 2));
+  });
   contenu.append(boutonMenu);
   return cellule;
 }
@@ -339,18 +358,32 @@ function peindreTotalLigne(vue, employeId) {
   cellule.textContent = total > 0 ? formatHeures(total) : '';
 }
 
-/** Pied de grille : nombre de personnes qui travaillent chaque jour, et total d'heures de l'équipe. */
+/**
+ * Pied de grille : nombre de personnes qui travaillent chaque jour, et total d'heures de
+ * l'équipe. Un jour sans fermeture ou sous le minimum est signalé ici, sans rien bloquer.
+ */
 function peindrePied(vue) {
   if (!vue.pied) return;
-  const presents = Array(7).fill(0);
+  const creneaux = Array.from({ length: 7 }, () => []);
   let heures = 0;
   for (const c of vue.cases.values()) {
     if (!estTravaillee(c, vue.statutsParId)) continue;
-    presents[c.jour] += 1;
+    creneaux[c.jour].push(c);
     heures += dureeHeures(c.heureDebut, c.heureFin);
   }
   vue.pied.jours.forEach((cellule, jour) => {
-    cellule.textContent = presents[jour] > 0 ? String(presents[jour]) : '';
+    const { presents, manque, sansFermeture } = signauxDuJour(jour, creneaux[jour], vue.reperes);
+    const fermeture = formatHeures(heureVersMinutes(vue.reperes.fermeture) / 60);
+    const signaux = [
+      sansFermeture && { court: `pas de ${fermeture}`, long: `personne ne finit à ${fermeture}` },
+      manque > 0 && { court: `il en manque ${manque}`, long: `${presents} présents pour un minimum de ${presents + manque}` },
+    ].filter(Boolean);
+    cellule.classList.toggle('jour-signale', signaux.length > 0);
+    cellule.title = signaux.length > 0 ? `${NOMS_JOURS[jour]} : ${signaux.map((s) => s.long).join(', ')}` : '';
+    cellule.replaceChildren(
+      el('span', { class: 'presents-nombre', text: presents > 0 ? String(presents) : '' }),
+      ...signaux.map((s) => el('span', { class: 'presents-signal', text: s.court }))
+    );
   });
   vue.pied.total.textContent = heures > 0 ? formatHeures(heures) : '';
 }
@@ -556,11 +589,38 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
 
 /* ---------- Actions sur une ligne ---------- */
 
-/** Cases de la semaine type d'un employé, sous la forme attendue par `enregistrerCases`. */
-function casesDeSemaineType(employe) {
-  return (employe.semaineType ?? [])
-    .map((entree, jour) => entree && { employeId: employe.id, jour, ...entree })
-    .filter(Boolean);
+/** Échange « samedi contre jour de repos » possible cette semaine pour cette personne, ou `null`. */
+function calculerEchangeSamedi(vue, employe) {
+  return preparerEchangeSamedi(
+    employe,
+    (jour) => vue.cases.get(cleCase(employe.id, jour)),
+    vue.effectif.map((e) => e.employe),
+    { statutTravail: vue.statutTravail, statutRepos: vue.statuts.find(estRepos) }
+  );
+}
+
+/** Donne (ou reprend) le samedi d'une personne en une seule action, annulable juste après. */
+async function echangerSamedi(vue, employe, { action, cases, jourRepos, creneau }) {
+  const id = await vue.assurerSemaineId();
+  const avant = cases.map(({ employeId, jour }) => {
+    const c = vue.cases.get(cleCase(employeId, jour));
+    return { employeId, jour, contenu: c ? { statutId: c.statutId, heureDebut: c.heureDebut, heureFin: c.heureFin } : null };
+  });
+  await enregistrerCases(id, cases);
+  await vue.rafraichir();
+  const jour = `${NOMS_JOURS[jourRepos].toLowerCase()} ${formatDateCourte(vue.jours[jourRepos])}`;
+  let texte = `Samedi repris : ${employe.prenom} retrouve sa semaine type.`;
+  if (action === 'donner') {
+    texte = creneau
+      ? `Samedi donné à ${employe.prenom}. En échange : ${jour}, ${formatCreneau(creneau.heureDebut, creneau.heureFin)}.`
+      : `Samedi donné à ${employe.prenom}. Son ${jour} n’a pas été modifié.`;
+  }
+  notifier(texte, {
+    annuler: async () => {
+      await restaurerCases(id, avant);
+      if (vue.estAffichee()) await vue.rafraichir();
+    },
+  });
 }
 
 /** Applique la semaine type de l'employé aux jours qu'elle définit ; les autres jours ne bougent pas. */
@@ -675,35 +735,133 @@ function construireBlocRetires(vue) {
 
 /* ---------- Actions sur la semaine ---------- */
 
-/**
- * Remplit la grille avec la semaine type de chaque personne de l'effectif. Sur une semaine
- * déjà entamée, demande s'il faut seulement compléter les cases vides ou tout remplacer.
- */
-async function remplirAvecSemainesTypes(vue) {
-  // Les personnes parties (affichées seulement pour leur historique) ne sont pas concernées.
-  const concernes = vue.effectif.filter((e) => e.motif !== 'apres').map((e) => e.employe);
-  const liste = concernes.flatMap(casesDeSemaineType);
-  if (liste.length === 0) {
+const pluriel = (n, mot) => `${n.toLocaleString('fr-FR')} ${mot}${n > 1 ? 's' : ''}`;
+
+/** Écrit un remplissage préparé, repeint l'écran et propose d'annuler. */
+async function executerRemplissage(vue, plan) {
+  const trace = await remplirSemaines(plan.semaines);
+  await vue.rafraichir();
+  const n = trace.ecrites.length;
+  if (n === 0) {
+    notifier('Aucune case à compléter.');
+    return;
+  }
+  const ou = plan.semaines.length > 1 ? ` sur ${plan.semaines.length} semaines` : '';
+  notifier(`${pluriel(n, 'case')} ${n > 1 ? 'remplies' : 'remplie'}${ou}.`, {
+    annuler: async () => {
+      await annulerRemplissage(trace);
+      if (vue.estAffichee()) await vue.rafraichir();
+      notifier('Remplissage annulé.');
+    },
+  });
+}
+
+/** Raccourci d'une semaine vide : la remplit tout de suite avec les semaines types. */
+async function remplirCetteSemaine(vue) {
+  const cibles = [{ annee: vue.annee, numero: vue.numero }];
+  const plan = preparerRemplissage(cibles, { employes: vue.tousEmployes, ...(await lirePourRemplissage()) });
+  if (plan.aRemplir === 0) {
     notifier('Personne n’a encore de semaine type. Elles se définissent dans l’onglet Employés.');
     return;
   }
-  let seulementVides = false;
-  if (vue.cases.size > 0) {
-    const choix = await ouvrirDialogue('Remplir avec les semaines types', (fermer) => [
-      el('p', { text: 'Cette semaine contient déjà des horaires. Que faire des cases déjà saisies ?' }),
-      ligneActions(
-        bouton('Annuler', { on: () => fermer() }),
-        bouton('Remplacer par les semaines types', { variante: 'danger', on: () => fermer('remplacer') }),
-        bouton('Compléter les cases vides', { variante: 'accent', autofocus: true, on: () => fermer('completer') })
-      ),
-    ]);
-    if (!choix) return;
-    seulementVides = choix === 'completer';
+  await executerRemplissage(vue, plan);
+}
+
+/**
+ * Boîte « Semaines types » : remplit la semaine affichée, ou toutes celles jusqu'à la semaine
+ * choisie. Les cases déjà saisies (congés, repos déplacés…) sont toujours conservées, sauf si
+ * l'on demande explicitement de les remplacer, ce qui n'est possible que sur une seule semaine.
+ */
+async function ouvrirDialogueRemplir(vue) {
+  const debut = { annee: vue.annee, numero: vue.numero };
+  const donnees = { employes: vue.tousEmployes, ...(await lirePourRemplissage()) };
+  const fins = [debut];
+  for (let i = 0; i < SEMAINES_REMPLISSAGE; i++) fins.push(semaineVoisine(fins.at(-1).annee, fins.at(-1).numero, 1));
+  const avecType = vue.tousEmployes.filter((e) => casesDeSemaineType(e).length > 0);
+  const preparer = (indexFin, exclus) => preparerRemplissage(semainesEntre(debut, fins[indexFin]), { ...donnees, exclus });
+  // Seules les personnes présentes sur au moins une des semaines possibles sont proposées.
+  const proposables = new Set(preparer(fins.length - 1, new Set()).semaines.flatMap((s) => s.liste.map((c) => c.employeId)));
+  const personnes = avecType.filter((e) => proposables.has(e.id) || vue.effectif.some((v) => v.employe.id === e.id && v.motif !== 'apres'));
+  if (personnes.length === 0) {
+    notifier('Personne n’a encore de semaine type. Elles se définissent dans l’onglet Employés.');
+    return;
   }
-  const id = await vue.assurerSemaineId();
-  const ecrites = await enregistrerCases(id, liste, { seulementVides });
-  await vue.rafraichir();
-  notifier(ecrites === 0 ? 'Aucune case à compléter.' : `${ecrites} case${ecrites > 1 ? 's' : ''} remplie${ecrites > 1 ? 's' : ''} depuis les semaines types.`);
+
+  const choix = await ouvrirDialogue('Remplir avec les semaines types', (fermer) => {
+    const selectFin = el(
+      'select',
+      { name: 'fin' },
+      fins.map((s, i) => {
+        const jours = joursDeSemaine(s.annee, s.numero);
+        return el('option', { value: String(i), text: i === 0 ? `Semaine ${s.numero} seulement` : `Semaine ${s.numero} (${formatPeriode(jours[0], jours[6])})` });
+      })
+    );
+    const coches = personnes.map((employe) => ({ employe, champ: el('input', { type: 'checkbox', checked: true }) }));
+    const compteur = el('summary', {});
+    const cocheRemplacer = el('input', { type: 'checkbox' });
+    const ligneRemplacer = el('label', { class: 'coche' }, cocheRemplacer, 'Remplacer aussi ce qui est déjà saisi');
+    const bilan = el('p', { class: 'aide', role: 'status' });
+    const boutonRemplir = bouton('Remplir', { variante: 'accent', type: 'submit' });
+    let plan = null;
+
+    const exclus = () => new Set(coches.filter((c) => !c.champ.checked).map((c) => c.employe.id));
+    const maj = () => {
+      const index = Number(selectFin.value);
+      plan = preparer(index, exclus());
+      const seule = index === 0;
+      ligneRemplacer.hidden = !seule || vue.cases.size === 0;
+      const remplace = !ligneRemplacer.hidden && cocheRemplacer.checked;
+      const nb = coches.filter((c) => c.champ.checked).length;
+      compteur.textContent = nb === coches.length ? `Toute l’équipe (${nb})` : `${pluriel(nb, 'personne')} sur ${coches.length}`;
+      const conserve = plan.conservees > 0 ? ` ${plan.conservees > 1 ? `Les ${plan.conservees} cases déjà saisies (congés, repos…) ne bougent pas.` : 'La case déjà saisie ne bouge pas.'}` : '';
+      bilan.textContent = remplace
+        ? 'Les jours définis dans les semaines types remplacent ce qui est saisi cette semaine.'
+        : plan.aRemplir === 0
+          ? 'Rien à remplir : toutes ces cases sont déjà saisies.'
+          : `${pluriel(plan.aRemplir, 'case')} ${plan.aRemplir > 1 ? 'vides seront remplies' : 'vide sera remplie'}${seule ? '' : ` sur ${plan.semaines.length} semaines`}.${conserve}`;
+      boutonRemplir.disabled = nb === 0 || (!remplace && plan.aRemplir === 0);
+      boutonRemplir.textContent = remplace ? 'Remplacer' : 'Remplir';
+      boutonRemplir.className = `bouton bouton-${remplace ? 'danger' : 'accent'}`;
+    };
+
+    const formulaire = el(
+      'form',
+      {
+        method: 'dialog',
+        class: 'formulaire',
+        on: {
+          change: maj,
+          submit: (evt) => {
+            evt.preventDefault();
+            fermer({ plan, exclus: exclus(), remplacer: !ligneRemplacer.hidden && cocheRemplacer.checked });
+          },
+        },
+      },
+      el('label', {}, `De la semaine ${vue.numero} jusqu’à`, selectFin),
+      el(
+        'details',
+        { class: 'choix-personnes' },
+        compteur,
+        el('div', { class: 'choix-personnes-liste' }, coches.map((c) => el('label', { class: 'coche' }, c.champ, c.employe.prenom)))
+      ),
+      ligneRemplacer,
+      bilan,
+      ligneActions(bouton('Annuler', { on: () => fermer() }), boutonRemplir)
+    );
+    maj();
+    return formulaire;
+  });
+  if (!choix) return;
+
+  if (choix.remplacer) {
+    const liste = vue.effectif.filter((e) => e.motif !== 'apres' && !choix.exclus.has(e.employe.id)).flatMap((e) => casesDeSemaineType(e.employe));
+    const id = await vue.assurerSemaineId();
+    const ecrites = await enregistrerCases(id, liste);
+    await vue.rafraichir();
+    notifier(`${pluriel(ecrites, 'case')} ${ecrites > 1 ? 'remplacées' : 'remplacée'} par les semaines types.`);
+    return;
+  }
+  await executerRemplissage(vue, choix.plan);
 }
 
 /** Copie une semaine source vers la semaine affichée, pour les personnes visibles. */

@@ -224,6 +224,10 @@ dialog.dialogue::backdrop { background: rgba(34, 32, 29, 0.38); }
 .jours-a-cocher legend { padding: 0 0.3rem; font-size: 0.85rem; color: var(--texte-doux); }
 .jours-a-cocher .coche { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+.choix-personnes { font-size: 0.92rem; }
+.choix-personnes summary { cursor: pointer; }
+.choix-personnes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.45rem 0.75rem; margin-top: 0.6rem; }
+
 .grille-semaine-type { display: flex; flex-direction: column; gap: 0.4rem; }
 .ligne-jour-type { display: grid; grid-template-columns: 5.5rem 1fr 5rem 5rem 3.6rem; gap: 0.45rem; align-items: center; }
 .jour-type-nom { font-size: 0.92rem; }
@@ -339,6 +343,9 @@ dialog.dialogue::backdrop { background: rgba(34, 32, 29, 0.38); }
   animation: apparition-haut 180ms ease;
 }
 .message-erreur { background: var(--danger); }
+.message:has(.message-annuler) { display: flex; align-items: center; gap: 0.9rem; padding-right: 0.5rem; pointer-events: auto; }
+.message-annuler { flex: none; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 6px; background: none; color: #fff; padding: 0.25rem 0.65rem; font-size: 0.87rem; cursor: pointer; }
+.message-annuler:hover { background: rgba(255, 255, 255, 0.14); }
 
 /* ---------- Planning ---------- */
 
@@ -404,6 +411,9 @@ dialog.dialogue::backdrop { background: rgba(34, 32, 29, 0.38); }
 .grille tbody tr:hover > .col-aujourdhui { background-color: #ecf4ef; }
 .grille tfoot th, .grille tfoot td { background: var(--fond); font-size: 0.85rem; font-weight: 600; color: var(--texte-doux); font-variant-numeric: tabular-nums; height: 2.1rem; }
 .grille tfoot .col-total { color: var(--texte); }
+.presents-nombre, .presents-signal { display: block; line-height: 1.25; }
+.presents-signal { font-size: 0.75rem; font-weight: 600; }
+.grille tfoot .jour-signale { background: var(--alerte-fond); color: var(--alerte-texte); box-shadow: inset 0 2px 0 #d9822b; }
 .ligne-partie .nom-employe { color: var(--texte-doux); }
 .ligne-partie .case { opacity: 0.6; }
 
@@ -515,6 +525,11 @@ dialog.dialogue::backdrop { background: rgba(34, 32, 29, 0.38); }
 
 .bloc-sauvegarde { max-width: 40rem; padding: 1.25rem 1.4rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .bloc-sauvegarde h2 { font-size: 1.05rem; color: var(--texte); }
+.bloc-reperes { margin-top: 1rem; }
+.ligne-repere { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.93rem; }
+.champ-nombre { width: 4.6rem; padding: 0.4rem 0.45rem; border-radius: 6px; border: 1px solid var(--bordure-forte); background: var(--surface); text-align: center; font-variant-numeric: tabular-nums; }
+.champ-nombre:disabled { background: var(--fond); border-color: var(--bordure); }
+.champ-nombre[aria-invalid='true'] { border-color: var(--danger); background: var(--danger-doux); }
 .rangee-boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .message-statut { min-height: 1.3em; font-size: 0.9rem; color: var(--accent); font-weight: 550; }
 .message-statut-erreur { color: var(--danger); }

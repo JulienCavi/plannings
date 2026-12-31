@@ -13,9 +13,9 @@ function exportV1() {
   const travail = (debut, fin) => ({ statutId: 1, heureDebut: debut, heureFin: fin, rayon: 'PGC' });
   return {
     employes: [
-      { id: 1, nom: 'A', prenom: 'Abbes', contrat: 35, actif: true,
+      { id: 1, nom: 'A', prenom: 'Fictif1', contrat: 35, actif: true,
         semaineType: [travail('13:30', '21:00'), null, null, null, null, travail('12:30', '20:00'), travail('09:30', '12:45')] },
-      { id: 2, nom: 'B', prenom: 'Bachir', contrat: 20, actif: false, semaineType: Array(7).fill(null) },
+      { id: 2, nom: 'B', prenom: 'Fictif2', contrat: 20, actif: false, semaineType: Array(7).fill(null) },
     ],
     statuts: STATUTS,
     semaines: [
@@ -55,14 +55,14 @@ test('une sauvegarde v1 arrive intacte en version courante, sans décalage de jo
   assert.equal(semaine(31).notes, 'note');
   assert.equal(semaine(31).archivee, true);
 
-  const [abbes, bachir] = d.employes;
-  assert.ok(!('contrat' in abbes) && !('actif' in abbes));
-  assert.deepEqual([abbes.debutCle, abbes.finCle], [null, null]);
-  assert.deepEqual([bachir.debutCle, bachir.finCle], [null, 202630]); // dernière semaine où il a une case
+  const [fictif1, fictif2] = d.employes;
+  assert.ok(!('contrat' in fictif1) && !('actif' in fictif1));
+  assert.deepEqual([fictif1.debutCle, fictif1.finCle], [null, null]);
+  assert.deepEqual([fictif2.debutCle, fictif2.finCle], [null, 202630]); // dernière semaine où il a une case
   // semaine type : l'ancien dimanche (dernière position) passe en tête, sans `rayon`
-  assert.deepEqual(abbes.semaineType[0], { statutId: 1, heureDebut: '09:30', heureFin: '12:45' });
-  assert.deepEqual(abbes.semaineType[1], { statutId: 1, heureDebut: '13:30', heureFin: '21:00' });
-  assert.deepEqual(abbes.semaineType[6], { statutId: 1, heureDebut: '12:30', heureFin: '20:00' });
+  assert.deepEqual(fictif1.semaineType[0], { statutId: 1, heureDebut: '09:30', heureFin: '12:45' });
+  assert.deepEqual(fictif1.semaineType[1], { statutId: 1, heureDebut: '13:30', heureFin: '21:00' });
+  assert.deepEqual(fictif1.semaineType[6], { statutId: 1, heureDebut: '12:30', heureFin: '20:00' });
 
   // Pas de collision sur l'index unique [semaineId+employeId+jour].
   const cles = d.cases.map((c) => `${c.semaineId}-${c.employeId}-${c.jour}`);

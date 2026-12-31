@@ -25,7 +25,7 @@ npm test
 ```
 
 Tests automatiques des fonctions pures (durées, lecture des heures tapées, semaines, effectif,
-migrations v1 → v4), lancés avec le lanceur intégré à Node : aucune dépendance en plus. Pour
+migrations v1 → v4, repères, échange du samedi, remplissage groupé), lancés avec le lanceur intégré à Node : aucune dépendance en plus. Pour
 vérifier en prime un vrai fichier d'export :
 
 ```bash
@@ -65,11 +65,20 @@ Les fichiers d'export contiennent des données personnelles : ils sont exclus du
   total de la ligne et le pied de grille.
 - **Actions d'une ligne** (menu « ⋯ ») : appliquer la semaine type, semaine entière en absence
   (statut + jours cochés), vider la semaine de la personne, la retirer de la semaine.
-- **Semaines types** : remplit la grille avec la semaine type de toute l'équipe ; sur une semaine
-  déjà entamée, complète les cases vides ou remplace, au choix.
+- **Semaines types** : remplit la semaine affichée, ou toutes les semaines jusqu'à celle choisie
+  (six mois au plus), avec la semaine type de chacun. Seules les cases vides sont remplies : les
+  congés et les horaires déjà saisis ne bougent pas. Remplacer l'existant reste possible, sur une
+  seule semaine à la fois. L'opération s'annule d'un clic juste après.
+- **Donner son samedi** (menu « ⋯ » d'une ligne) : le samedi passe en repos et le jour de repos
+  habituel, lu dans la semaine type, devient travaillé avec le créneau courant de l'équipe ce
+  jour-là. « Reprendre son samedi » fait l'inverse. Une absence n'est jamais écrasée.
 - **Dupliquer** : copie par défaut les jours travaillés et les repos ; une case à cocher ajoute les
   absences (CP, maladie, formation, férié).
-- **Pied de grille** : nombre de personnes présentes par jour et total d'heures de l'équipe.
+- **Pied de grille** : nombre de personnes présentes par jour et total d'heures de l'équipe. Un jour
+  se colore si personne ne finit à l'heure de fermeture ou si l'effectif est sous le minimum
+  (seuils dans Réglages). C'est un simple signal, jamais un blocage, absent de l'aperçu équipe. Il
+  ne connaît ni les contrats, ni les pauses, ni les heures dues, volontairement. Cette exception à
+  la règle « aucune alerte » de la V4 a été décidée le 31/12/2026.
 - **Notes** : enregistrées pendant la frappe. Les notes de la semaine vivent dans `semaines.notes` ;
   le pense-bête, affiché sur toutes les semaines, vit dans la table `meta`.
 
@@ -100,9 +109,9 @@ Quatre tables Dexie, plus une table `meta` (clé/valeur) :
   parce qu'il a quitté l'équipe ou a été retiré d'une semaine** : archiver un employé ou le
   retirer d'une semaine ne fait qu'ajuster sa visibilité, jamais ses données. Seul un vrai
   « Vider » sur une case précise, action volontaire de l'utilisateur, l'efface.
-- `meta` — table clé/valeur ; contient l'entrée `versionDonnees`, plus deux réglages hors format
-  versionné : `pensebete` (le pense-bête permanent) et `dernierExport` (date du dernier export, pour
-  le rappel de sauvegarde sur l'onglet Réglages).
+- `meta` — table clé/valeur ; contient l'entrée `versionDonnees`, plus trois réglages hors format
+  versionné : `pensebete` (le pense-bête permanent), `reperes` (seuils des signaux du pied de grille)
+  et `dernierExport` (date du dernier export, pour le rappel de sauvegarde sur l'onglet Réglages).
 
 ### Effectif d'une semaine
 
@@ -158,6 +167,6 @@ Le même jeu de fonctions de migration sert à l'import d'un fichier JSON (`src/
 d'être chargé ; un fichier plus récent que l'application est refusé.
 
 Quand la base contient déjà des données, l'import télécharge d'abord une copie de l'état actuel
-(`planning-manager-avant-import-….json`). Le fichier exporté peut porter un champ optionnel
-`pensebete` : il ne fait pas partie du format versionné, et une version de l'application qui ne le
-connaît pas l'ignore à l'import.
+(`planning-manager-avant-import-….json`). Le fichier exporté peut porter deux champs optionnels,
+`pensebete` et `reperes` : ils ne font pas partie du format versionné, et une version de
+l'application qui ne les connaît pas les ignore à l'import.

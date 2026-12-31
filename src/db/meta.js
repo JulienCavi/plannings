@@ -1,8 +1,9 @@
 import { db } from './database.js';
 
 // Table clé/valeur `meta`. Outre `versionDonnees` (gérée par migrations.js), elle porte
-// deux réglages qui ne font pas partie du format versionné des données :
+// des réglages qui ne font pas partie du format versionné des données :
 //   - `pensebete`     : le pense-bête permanent, affiché sur toutes les semaines ;
+//   - `reperes`       : seuils des signaux de la ligne « Présents » (voir utils/reperes.js) ;
 //   - `dernierExport` : date ISO du dernier export manuel réussi (rappel de sauvegarde).
 
 export async function lireMeta(cle) {

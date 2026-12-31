@@ -1,17 +1,19 @@
 import { db } from './database.js';
 import { VERSION_COURANTE, migrerDonnees } from './migrations.js';
 import { oublierCompteurCreneaux } from './cases.js';
+import { normaliserReperes } from '../utils/reperes.js';
 
 const TABLES = ['employes', 'statuts', 'semaines', 'cases'];
 
 /**
- * Jeu de données complet prêt à être écrit dans un fichier. `pensebete` est un champ
- * optionnel, présent seulement s'il est renseigné : il ne fait pas partie du format
- * versionné, et une version de l'application qui ne le connaît pas l'ignore à l'import.
+ * Jeu de données complet prêt à être écrit dans un fichier. `pensebete` et `reperes` sont des
+ * champs optionnels, présents seulement s'ils sont renseignés : ils ne font pas partie du format
+ * versionné, et une version de l'application qui ne les connaît pas les ignore à l'import.
  */
 export async function exporterDonnees() {
   const [employes, statuts, semaines, cases] = await Promise.all(TABLES.map((t) => db[t].toArray()));
   const pensebete = (await db.meta.get('pensebete'))?.valeur;
+  const reperes = (await db.meta.get('reperes'))?.valeur;
   return {
     versionDonnees: VERSION_COURANTE,
     exporteLe: new Date().toISOString(),
@@ -20,6 +22,7 @@ export async function exporterDonnees() {
     semaines,
     cases,
     ...(pensebete ? { pensebete } : {}),
+    ...(reperes ? { reperes } : {}),
   };
 }
 
@@ -49,6 +52,8 @@ export async function importerDonnees(donnees) {
     await Promise.all(TABLES.map((t) => db[t].bulkAdd(migrees[t])));
     await db.meta.put({ cle: 'versionDonnees', valeur: VERSION_COURANTE });
     await db.meta.put({ cle: 'pensebete', valeur: pensebete });
+    // Un ancien fichier ne porte pas de repères : ceux de ce navigateur sont alors conservés.
+    if (donnees.reperes) await db.meta.put({ cle: 'reperes', valeur: normaliserReperes(donnees.reperes) });
   });
   oublierCompteurCreneaux();
 }
