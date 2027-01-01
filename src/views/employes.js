@@ -17,7 +17,7 @@ import { nomStatut, estAbsence } from '../utils/statuts.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
 import { ouvrirMenu } from '../ui/flottant.js';
-import { contenuCreneau } from '../ui/creneau.js';
+import { afficherCreneau } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 const nomComplet = (employe) => `${employe.prenom} ${employe.nom}`.trim();
@@ -114,7 +114,8 @@ export async function afficher(conteneur) {
         const suite = estAbsence(statut) && absencePrecedente === statut.id;
         absencePrecedente = estAbsence(statut) ? statut.id : null;
         if (estTravaillee(entree, statutsParId)) {
-          return el('td', {}, caseJour(jour, 'case-travail', contenuCreneau(entree.heureDebut, entree.heureFin, fermeture), `${entree.heureDebut} à ${entree.heureFin}`));
+          const { classe, contenu } = afficherCreneau(entree.heureDebut, entree.heureFin, fermeture);
+          return el('td', {}, caseJour(jour, `case-travail${classe}`, contenu, `${entree.heureDebut} à ${entree.heureFin}`));
         }
         if (!statut) return el('td', {}, caseJour(jour, 'case-vide', [], 'non défini'));
         const nom = nomStatut(statut);

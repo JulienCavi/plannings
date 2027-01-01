@@ -48,7 +48,7 @@ import { creerSauvegardeDifferee } from '../utils/differe.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
 import { ouvrirFlottant, fermerFlottant, ouvrirMenu, clicVientDeFermer } from '../ui/flottant.js';
-import { contenuCreneau, formatCreneau, nomsCourts } from '../ui/creneau.js';
+import { afficherCreneau, formatCreneau, nomsCourts } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 /** Contenu de la dernière case copiée ; conservé d'une semaine à l'autre. */
@@ -131,9 +131,7 @@ async function dessiner(conteneur, annee, numero) {
     construireRuban(vue),
     vue.semaine.archivee && construireBandeauArchivee(vue),
     vue.cases.size === 0 && !vue.semaine.archivee && effectif.length > 0 && construireBandeauVide(vue),
-    construireGrille(vue),
-    construireBlocRetires(vue),
-    construireNotes(vue)
+    el('div', { class: 'plan', style: { '--lignes': Math.max(effectif.length, 1) } }, construireGrille(vue), construireBlocRetires(vue), construireNotes(vue))
   );
   conteneur.replaceChildren(page);
 }
@@ -200,8 +198,8 @@ function construireEntete(vue) {
 /* ---------- Ruban des semaines ---------- */
 
 /**
- * Les semaines du trimestre, à portée de clic : trait plein quand la semaine est remplie,
- * pointillé quand elle reste à faire, carré rouge quand un jour sort des repères.
+ * Les semaines du trimestre, à portée de clic : pleine quand la semaine est remplie, en creux quand
+ * elle reste à faire, avec un point rouge quand un jour sort des repères.
  */
 function construireRuban(vue) {
   const mois = moisDuRuban(vue.trimestre);
@@ -307,12 +305,16 @@ function construireGrille(vue) {
     {},
     el('th', { class: 'col-employe', scope: 'col', text: 'Équipe' }),
     jours.map((date, jour) =>
-      el('th', {
-        class: estAujourdhui[jour] ? 'col-jour col-aujourdhui' : 'col-jour',
-        scope: 'col',
-        text: `${formatJourCourt(date)} ${date.getUTCDate()}`,
-        title: `${NOMS_JOURS[jour]} ${formatDateCourte(date)}${estAujourdhui[jour] ? ', aujourd’hui' : ''}`,
-      })
+      el(
+        'th',
+        {
+          class: estAujourdhui[jour] ? 'col-jour col-aujourdhui' : 'col-jour',
+          scope: 'col',
+          title: `${NOMS_JOURS[jour]} ${formatDateCourte(date)}${estAujourdhui[jour] ? ', aujourd’hui' : ''}`,
+        },
+        `${formatJourCourt(date)} `,
+        el('span', { class: 'jour-numero', text: String(date.getUTCDate()) })
+      )
     ),
     el('th', { class: 'col-total', scope: 'col', text: 'Total' })
   );
@@ -423,8 +425,9 @@ function peindreLigne(vue, employe) {
     let classe = 'case case-vide';
     if (estTravaillee(c, vue.statutsParId)) {
       texte = formatCreneau(c.heureDebut, c.heureFin);
-      contenu = contenuCreneau(c.heureDebut, c.heureFin, vue.reperes.fermeture);
-      classe = 'case case-travail';
+      const creneau = afficherCreneau(c.heureDebut, c.heureFin, vue.reperes.fermeture);
+      contenu = creneau.contenu;
+      classe = `case case-travail${creneau.classe}`;
     } else if (statut) {
       texte = nomStatut(statut);
       contenu = estAbsence(statut) && absencePrecedente === statut.id ? [] : [texte];
@@ -532,20 +535,21 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
   const rapides = el(
     'div',
     { class: 'editeur-rapides' },
-    suggestions.map(({ debut, fin, habituel }) =>
-      el(
+    suggestions.map(({ debut, fin, habituel }) => {
+      const { classe, contenu } = afficherCreneau(debut, fin, vue.reperes.fermeture);
+      return el(
         'button',
         {
           type: 'button',
-          class: habituel ? 'creneau-rapide creneau-habituel' : 'creneau-rapide',
+          class: `creneau-rapide${habituel ? ' creneau-habituel' : ''}${classe}`,
           title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
           'aria-label': formatCreneau(debut, fin),
           'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
           on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
         },
-        contenuCreneau(debut, fin, vue.reperes.fermeture)
-      )
-    )
+        contenu
+      );
+    })
   );
 
   const champ = (libelle, valeur) =>

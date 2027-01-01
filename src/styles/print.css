@@ -2,11 +2,12 @@
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
 
-  body { background: #fff; }
+  :root { color-scheme: light; }
+  html, body { background: #fff; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .app-header, .no-print { display: none !important; }
   .app-content { max-width: none; padding: 0; }
-  .feuille-export { width: auto; max-width: none; padding: 0; border: none; }
+  .feuille-export { width: auto; max-width: none; padding: 0; }
 
   /* Filet de sécurité si le contenu déborde malgré tout sur plusieurs pages. */
   .table-export thead { display: table-header-group; }

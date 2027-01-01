@@ -6,12 +6,14 @@
   max-width: 100%;
   margin: 0 auto;
   padding: 12mm;
-  border: 1px solid var(--filet);
   background: #fff;
   color: #22201d;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
   line-height: 1.45;
 }
+
+/* À l'écran seulement : le blanc du papier est baissé d'un ton, pour ne pas éblouir sur le fond sombre. */
+@media screen { .feuille-export { filter: brightness(0.92); } }
 
 .entete-export { margin-bottom: 5mm; text-align: center; }
 .entete-export h1 {
@@ -27,7 +29,7 @@
 
 .table-export { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: 1px solid #000; overflow: hidden; }
 .table-export th { padding: 1.5mm 1mm; border: none; border-bottom: 1px solid #000; border-right: 1px solid #ddd; background: #fff; color: #000; font-size: 9pt; font-weight: 600; }
-.table-export th:first-child { width: 9rem; }
+.table-export th:first-child { width: 144px; }
 .table-export th:last-child { border-right: none; }
 .table-export th .jour-date { display: block; font-size: 7.5pt; font-weight: 400; color: #666; opacity: 0.85; font-variant-numeric: tabular-nums; }
 
@@ -43,4 +45,4 @@
 .badge-export { color: #666; }
 .badge-travail { color: #000; font-weight: 600; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
 
-.pied-export { margin-top: 1rem; text-align: right; font-size: 0.78rem; color: #666; }
+.pied-export { margin-top: 16px; text-align: right; font-size: 12.5px; color: #666; }

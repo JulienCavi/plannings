@@ -157,7 +157,7 @@ function construireReperes(initiaux) {
     'section',
     { class: 'bloc-reglage bloc-reperes', on: { change: enregistrer } },
     el('h2', { text: 'Repères du planning' }),
-    el('p', { text: 'Sous la grille, un jour passe en rouge quand il sort de ces repères, et sa semaine porte un carré rouge en haut. Rien n’est bloqué, et rien n’apparaît sur l’aperçu équipe.' }),
+    el('p', { text: 'Sous la grille, un jour passe en rouge quand il sort de ces repères, et sa semaine porte un point rouge en haut. Rien n’est bloqué, et rien n’apparaît sur l’aperçu équipe.' }),
     el('label', { class: 'coche' }, champs.actif, 'Afficher les signaux'),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents, du lundi au vendredi', champs.semaine),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents le samedi', champs.samedi),

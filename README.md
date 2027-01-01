@@ -59,18 +59,23 @@ Les fichiers d'export contiennent des données personnelles : ils sont exclus du
 
 ## Direction visuelle
 
-Une seule police (Lucida Console, présente sur Windows), une seule graisse, presque une seule taille,
-des filets fins et des coins nets. Le noir plein est réservé à la semaine affichée et à l'action
-principale ; les fins à la fermeture ressortent en gris soutenu. Le rouge ne sert qu'à ce qui demande
-un regard (jour hors repères, export à faire, action qui supprime). La feuille imprimée garde son
-propre dessin et ne dépend pas de ce style.
+L'équipe travaille l'après-midi et le soir : l'écran est une fin de journée. Fond violet de nuit, jours
+de fermeture allumés (`--lampe`), absences éteintes. Les zones se distinguent par leur ton, presque
+jamais par un trait, et le corail (`--corail`) ne sert qu'à ce qui demande un regard (jour hors repères,
+export à faire, action qui supprime).
+
+Les horaires sont en Lucida Console (présente sur Windows), tout le reste en Go, une police des mêmes
+auteurs, fournie avec l'application (`src/styles/polices/`, licence incluse). Les dimensions sont en rem
+et 1rem suit la largeur de la fenêtre : sur un grand écran tout grandit ensemble, les notes passent à
+droite de la grille et les lignes prennent toute la hauteur. La feuille imprimée garde son propre
+dessin et ne dépend pas de ce style.
 
 ## Écran Planning
 
-- **Ruban des semaines** : les semaines du trimestre, à portée de clic. Trait plein quand la semaine
+- **Ruban des semaines** : les semaines du trimestre, à portée de clic. Pleine quand la semaine
   est remplie (la moitié de l'équipe au moins a quelque chose de saisi, et des gens travaillent),
-  pointillé sinon, carré rouge quand un jour sort des repères. Une semaine passée n'est jamais signalée.
-- **Lecture de la grille** : l'heure de fin est sur un fond gris quand la personne tient la fermeture ;
+  en creux sinon, avec un point rouge quand un jour sort des repères. Une semaine passée n'est jamais signalée.
+- **Lecture de la grille** : la case est allumée quand la personne tient la fermeture ;
   des jours d'absence qui se suivent forment une seule bande. La ligne et le jour survolés s'éclairent.
 
 - **Saisie d'une case** : la bulle propose les créneaux en un clic (le créneau habituel de la
