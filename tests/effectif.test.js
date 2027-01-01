@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectifVisible } from '../src/utils/effectif.js';
+import { effectifVisible, retiresReintegrables } from '../src/utils/effectif.js';
 import { compterCreneaux, creneauxSuggeres } from '../src/utils/creneaux.js';
 
 const employes = [
@@ -46,4 +46,12 @@ test('créneaux suggérés : l’habituel d’abord, puis les plus fréquents sa
     { debut: '12:30', fin: '20:00', habituel: false },
   ]);
   assert.deepEqual(creneauxSuggeres(new Map(), { statutId: 2, heureDebut: null, heureFin: null }), []);
+});
+
+test('seules les personnes encore dans l’équipe cette semaine-là sont proposées à la réintégration', () => {
+  const semaine = { retires: [1, 2, 3] };
+  const ids = (annee, numero) => retiresReintegrables(employes, annee, numero, semaine).map((e) => e.id);
+  assert.deepEqual(ids(2026, 40), [1, 3]); // Alban n'est pas encore arrivé
+  assert.deepEqual(ids(2026, 46), [1, 2]); // Marc est parti après la semaine 40
+  assert.deepEqual(retiresReintegrables(employes, 2026, 46, null), []);
 });

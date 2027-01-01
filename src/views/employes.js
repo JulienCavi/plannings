@@ -11,6 +11,7 @@ import { listerEmployeIdsAvecCases } from '../db/cases.js';
 import { listerStatuts } from '../db/statuts.js';
 import { NOMS_JOURS, semaineActuelle, semaineVoisine, cleSemaine, depuisCleSemaine } from '../utils/semaine.js';
 import { analyserHeure, dureeHeures, estTravaillee, formatHeures } from '../utils/horaire.js';
+import { dePrenom } from '../utils/francais.js';
 import { nomStatut, estAbsence } from '../utils/statuts.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
@@ -91,7 +92,7 @@ export async function afficher(conteneur) {
         {
           type: 'button',
           class: `case ${classe}`,
-          'aria-label': `Semaine type de ${employe.prenom}, ${NOMS_JOURS[jour].toLowerCase()} : ${texte}`,
+          'aria-label': `Semaine type ${dePrenom(employe.prenom)}, ${NOMS_JOURS[jour].toLowerCase()} : ${texte}`,
           on: { click: () => ouvrirDialogueSemaineType(employe, jour) },
         },
         contenu
@@ -123,6 +124,7 @@ export async function afficher(conteneur) {
       'button',
       { type: 'button', class: 'personne', title: `Actions pour ${nom}`, 'aria-label': `Actions pour ${nom}`, 'aria-haspopup': 'menu' },
       el('span', { class: 'personne-nom', text: nom }),
+      employe.matricule && el('span', { class: 'personne-mention', text: employe.matricule, title: 'Matricule' }),
       el('span', { class: 'personne-plus', 'aria-hidden': 'true', text: '...' })
     );
     ancre.addEventListener('click', () =>
@@ -130,7 +132,7 @@ export async function afficher(conteneur) {
         ancre,
         [
           { libelle: 'Modifier sa semaine type', action: () => ouvrirDialogueSemaineType(employe) },
-          { libelle: 'Renommer', action: () => ouvrirDialogueEmploye(employe) },
+          { libelle: 'Modifier sa fiche', detail: 'Prénom, nom, matricule', action: () => ouvrirDialogueEmploye(employe) },
           estParti
             ? { libelle: 'Réintégrer dans l’équipe', action: () => reintegrer(employe) }
             : { libelle: 'Marquer parti', detail: 'Ses anciens plannings sont conservés', action: () => marquerParti(employe) },
@@ -183,9 +185,10 @@ export async function afficher(conteneur) {
   }
 
   async function ouvrirDialogueEmploye(employe) {
-    const donnees = await ouvrirDialogue(employe ? `Renommer ${employe.prenom}` : 'Ajouter un employé', (fermer) => {
+    const donnees = await ouvrirDialogue(employe ? `Fiche ${dePrenom(employe.prenom)}` : 'Ajouter un employé', (fermer) => {
       const champPrenom = el('input', { type: 'text', name: 'prenom', required: true, value: employe?.prenom ?? '', autocomplete: 'off' });
       const champNom = el('input', { type: 'text', name: 'nom', required: true, value: employe?.nom ?? '', autocomplete: 'off' });
+      const champMatricule = el('input', { type: 'text', name: 'matricule', value: employe?.matricule ?? '', autocomplete: 'off' });
       return el(
         'form',
         {
@@ -194,12 +197,13 @@ export async function afficher(conteneur) {
           on: {
             submit: (evt) => {
               evt.preventDefault();
-              fermer({ prenom: champPrenom.value, nom: champNom.value });
+              fermer({ prenom: champPrenom.value, nom: champNom.value, matricule: champMatricule.value });
             },
           },
         },
         el('label', {}, 'Prénom', champPrenom),
         el('label', {}, 'Nom', champNom),
+        el('label', {}, 'Matricule', champMatricule),
         !employe && el('p', { class: 'aide', text: `Figurera sur le planning à partir de la semaine ${numero}.` }),
         ligneActions(bouton('Annuler', { on: () => fermer() }), bouton('Enregistrer', { variante: 'accent', type: 'submit' }))
       );
@@ -214,7 +218,7 @@ export async function afficher(conteneur) {
   async function ouvrirDialogueSemaineType(employe, jourVise = 0) {
     const modele = Array.isArray(employe.semaineType) && employe.semaineType.length === 7 ? employe.semaineType : Array(7).fill(null);
     const nouveau = await ouvrirDialogue(
-      `Semaine type de ${employe.prenom}`,
+      `Semaine type ${dePrenom(employe.prenom)}`,
       (fermer) => {
         const lignes = NOMS_JOURS.map((nomJour, jour) => construireLigneJourType(nomJour, modele[jour], statuts, jour === jourVise));
         const total = el('p', { class: 'aide' });

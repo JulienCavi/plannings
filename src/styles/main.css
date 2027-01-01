@@ -53,8 +53,7 @@ button { cursor: pointer; }
 
 .app-header { position: sticky; top: 0; z-index: 20; background: var(--fond); }
 .app-barre, .app-content { padding: 0 var(--marge); }
-.app-barre { height: var(--hauteur-entete); display: flex; align-items: center; justify-content: space-between; gap: 2rem; }
-.app-title { white-space: nowrap; color: var(--doux); }
+.app-barre { height: var(--hauteur-entete); display: flex; align-items: center; justify-content: flex-end; }
 .app-nav { display: flex; gap: 0.3rem; margin-right: -0.9rem; }
 .app-nav a { display: flex; align-items: center; height: 2.1rem; padding: 0 0.9rem; border-radius: 3px; color: var(--doux); text-decoration: none; transition: background var(--rapide), color var(--rapide); }
 .app-nav a:hover { color: var(--texte); }
@@ -125,7 +124,6 @@ button { cursor: pointer; }
 .ruban a:focus-visible { outline-offset: -2px; }
 @media (max-width: 1240px) { .ruban-mois { display: none; } .ruban-numero { padding: 0 0.5rem; } }
 @media (max-width: 760px) {
-  .app-title { display: none; }
   .app-nav { flex: 1; justify-content: space-between; margin: 0; }
   .app-nav a { padding: 0 0.5rem; }
   .ruban { flex-wrap: wrap; }

@@ -7,13 +7,19 @@ export async function listerEmployes() {
   return tous;
 }
 
+/**
+ * Champs de la fiche, prêts à être enregistrés. Le matricule est facultatif et gardé en texte, pour
+ * ne pas perdre ses zéros de tête ; il suit l'employé dans les exports sans changer leur version.
+ */
+const fiche = ({ nom, prenom, matricule }) => ({ nom: nom.trim(), prenom: prenom.trim(), matricule: (matricule ?? '').trim() });
+
 /** `debutCle` est fourni par l'appelant (clé de la semaine courante) : la couche db ne connaît pas « maintenant ». */
-export function ajouterEmploye({ nom, prenom, debutCle }) {
-  return db.employes.add({ nom: nom.trim(), prenom: prenom.trim(), debutCle, finCle: null, semaineType: Array(7).fill(null) });
+export function ajouterEmploye({ debutCle, ...champs }) {
+  return db.employes.add({ ...fiche(champs), debutCle, finCle: null, semaineType: Array(7).fill(null) });
 }
 
-export function modifierEmploye(id, { nom, prenom }) {
-  return db.employes.update(id, { nom: nom.trim(), prenom: prenom.trim() });
+export function modifierEmploye(id, champs) {
+  return db.employes.update(id, fiche(champs));
 }
 
 /** Marque l'employé parti : `finCle` (fourni par l'appelant) devient sa dernière semaine d'appartenance à l'effectif par défaut. */

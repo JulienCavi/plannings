@@ -107,8 +107,9 @@ Toutes les données vivent dans IndexedDB. Réglages → Exporter/Importer sert 
 ## Écran Employés
 
 La semaine type de chacun, dans la même grille que le planning. Un clic sur un jour ouvre la semaine
-type à ce jour ; un clic sur le nom ouvre le reste (renommer, marquer parti, supprimer une personne qui
-n'a aucune case).
+type à ce jour ; un clic sur le nom ouvre le reste : sa fiche (prénom, nom, matricule facultatif), marquer
+parti, supprimer une personne qui n'a aucune case. Le matricule n'apparaît que sur cet écran et dans les
+exports, jamais sur la feuille imprimée.
 
 ## Modèle de données (version 4)
 

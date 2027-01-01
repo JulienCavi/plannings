@@ -17,11 +17,7 @@ function formatAnciennete(dateISO) {
 }
 
 export async function afficher(conteneur) {
-  const [dernierExport, reperes, protege] = await Promise.all([
-    lireMeta('dernierExport'),
-    lireMeta('reperes'),
-    navigator.storage?.persisted?.() ?? false,
-  ]);
+  const [dernierExport, reperes] = await Promise.all([lireMeta('dernierExport'), lireMeta('reperes')]);
 
   const etatExport = el('p', { class: 'aide' });
   const majEtatExport = (dateISO) => {
@@ -90,9 +86,6 @@ export async function afficher(conteneur) {
         'section',
         { class: 'bloc-reglage' },
         el('h2', { text: 'Sauvegarde' }),
-        el('p', {
-          text: 'Toutes les données (employés, semaines, planning) vivent uniquement dans ce navigateur, sur cet ordinateur. Le fichier d’export est votre seule sauvegarde : exportez régulièrement.',
-        }),
         etatExport,
         el(
           'div',
@@ -106,13 +99,7 @@ export async function afficher(conteneur) {
           }),
           champFichier
         ),
-        message,
-        el('p', {
-          class: 'aide',
-          text: protege
-            ? 'Le navigateur protège ces données contre son nettoyage automatique.'
-            : 'Le navigateur peut effacer ces données s’il manque de place ou si vous videz les données de navigation : raison de plus pour exporter.',
-        })
+        message
       ),
       construireReperes(normaliserReperes(reperes))
     )
@@ -157,7 +144,6 @@ function construireReperes(initiaux) {
     'section',
     { class: 'bloc-reglage bloc-reperes', on: { change: enregistrer } },
     el('h2', { text: 'Repères du planning' }),
-    el('p', { text: 'Sous la grille, un jour passe en rouge quand il sort de ces repères, et sa semaine porte un point rouge en haut. Rien n’est bloqué, et rien n’apparaît sur l’aperçu équipe.' }),
     el('label', { class: 'coche' }, champs.actif, 'Afficher les signaux'),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents, du lundi au vendredi', champs.semaine),
     el('label', { class: 'ligne-repere' }, 'Minimum de présents le samedi', champs.samedi),

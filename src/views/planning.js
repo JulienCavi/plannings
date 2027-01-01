@@ -37,10 +37,11 @@ import {
   formatPeriode,
 } from '../utils/semaine.js';
 import { analyserHeure, dureeHeures, formatHeures, estTravaillee, heureVersMinutes } from '../utils/horaire.js';
-import { effectifVisible } from '../utils/effectif.js';
+import { effectifVisible, retiresReintegrables } from '../utils/effectif.js';
 import { creneauxSuggeres } from '../utils/creneaux.js';
 import { normaliserReperes, signauxDuJour, tientLaFermeture } from '../utils/reperes.js';
 import { etatDeSemaine, moisDuRuban, semainesDuTrimestre } from '../utils/ruban.js';
+import { dePrenom } from '../utils/francais.js';
 import { nomStatut, estRepos, estAbsence } from '../utils/statuts.js';
 import { preparerEchangeSamedi } from '../utils/samedi.js';
 import { casesDeSemaineType, preparerRemplissage, semainesEntre } from '../utils/remplissage.js';
@@ -87,7 +88,7 @@ async function dessiner(conteneur, annee, numero) {
 
   const effectif = effectifVisible(tousEmployes, annee, numero, semaineExistante, listeCases);
   const idsVisibles = new Set(effectif.map((e) => e.employe.id));
-  const idsRetires = new Set(semaineExistante?.retires ?? []);
+  const retires = retiresReintegrables(tousEmployes, annee, numero, semaineExistante);
 
   const vue = {
     annee,
@@ -102,8 +103,8 @@ async function dessiner(conteneur, annee, numero) {
     reperes: normaliserReperes(reperes),
     tousEmployes,
     effectif,
-    retires: tousEmployes.filter((e) => idsRetires.has(e.id)),
-    candidatsAjout: tousEmployes.filter((e) => !idsVisibles.has(e.id) && !idsRetires.has(e.id)),
+    retires,
+    candidatsAjout: tousEmployes.filter((e) => !idsVisibles.has(e.id) && !retires.includes(e)),
     // Seules les cases des personnes visibles comptent à l'écran (celles d'un employé retiré restent en base, masquées).
     cases: new Map(listeCases.filter((c) => idsVisibles.has(c.employeId)).map((c) => [cleCase(c.employeId, c.jour), c])),
     boutons: new Map(),
@@ -539,7 +540,7 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
         type: 'button',
         class: habituel ? 'creneau-rapide creneau-habituel' : 'creneau-rapide',
         text: formatCreneau(debut, fin),
-        title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
+        title: habituel ? `Créneau habituel ${dePrenom(employe.prenom)} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
         'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
         on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
       })
@@ -723,7 +724,7 @@ async function appliquerSemaineType(vue, employe) {
   const aDejaDesCases = [0, 1, 2, 3, 4, 5, 6].some((jour) => vue.cases.has(cleCase(employe.id, jour)));
   if (aDejaDesCases) {
     const ok = await confirmer({
-      titre: `Appliquer la semaine type de ${employe.prenom} ?`,
+      titre: `Appliquer la semaine type ${dePrenom(employe.prenom)} ?`,
       texte: 'Les jours définis dans sa semaine type remplacent ce qui est déjà saisi pour lui cette semaine. Les autres jours ne changent pas.',
       libelle: 'Appliquer',
     });
@@ -737,7 +738,7 @@ async function appliquerSemaineType(vue, employe) {
 /** Boîte « Semaine entière en absence » : un statut, des jours cochés, une seule validation. */
 async function ouvrirDialogueAbsence(vue, employe) {
   const absences = vue.statuts.filter(estAbsence);
-  const choix = await ouvrirDialogue(`Absence de ${employe.prenom} sur la semaine ${vue.numero}`, (fermer) => {
+  const choix = await ouvrirDialogue(`Absence ${dePrenom(employe.prenom)} sur la semaine ${vue.numero}`, (fermer) => {
     const selectStatut = el('select', { name: 'statut' }, absences.map((s) => el('option', { value: String(s.id), text: nomStatut(s) })));
     const cases = NOMS_JOURS.map((nom, jour) => ({
       jour,
@@ -770,7 +771,7 @@ async function ouvrirDialogueAbsence(vue, employe) {
 
 async function viderSemaineEmploye(vue, employe) {
   const ok = await confirmer({
-    titre: `Vider la semaine de ${employe.prenom} ?`,
+    titre: `Vider la semaine ${dePrenom(employe.prenom)} ?`,
     texte: 'Toutes ses cases de cette semaine sont effacées.',
     libelle: 'Vider',
     danger: true,
@@ -1078,7 +1079,6 @@ function construireNotes(vue) {
     zoneDeNotes({
       titre: `Notes de la semaine ${vue.numero}`,
       valeur: vue.semaine.notes || '',
-      placeholder: 'Demandes, rappels, changements propres à cette semaine…',
       enregistrer: async (texte) => {
         if (!texte && vue.semaine.id == null) return;
         await enregistrerNotes(await vue.assurerSemaineId(), texte);
@@ -1087,7 +1087,7 @@ function construireNotes(vue) {
     zoneDeNotes({
       titre: 'Pense-bête',
       valeur: vue.pensebete,
-      placeholder: 'Reste affiché sur toutes les semaines…',
+      placeholder: 'Reste affiché sur toutes les semaines.',
       enregistrer: (texte) => ecrireMeta('pensebete', texte),
     })
   );

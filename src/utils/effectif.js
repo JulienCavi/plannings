@@ -1,5 +1,12 @@
 import { cleSemaine } from './semaine.js';
 
+/** Vrai si la semaine de clé `cle` tombe dans la période de présence par défaut de l'employé (bornes absentes : sans limite). */
+function estDansSaPeriode(employe, cle) {
+  const debutCle = employe.debutCle ?? null;
+  const finCle = employe.finCle ?? null;
+  return (debutCle == null || cle >= debutCle) && (finCle == null || cle <= finCle);
+}
+
 /**
  * Calcule l'effectif visible d'une semaine (annee, numero) : la liste des employés qui doivent
  * apparaître sur son planning, avec l'information de savoir s'ils sont hors de leur période de
@@ -48,15 +55,13 @@ export function effectifVisible(employes, annee, numero, semaine, cases) {
   for (const employe of employes) {
     if (retires.has(employe.id)) continue;
 
-    const debutCle = employe.debutCle ?? null;
-    const finCle = employe.finCle ?? null;
-    const dansPeriode = (debutCle == null || cleW >= debutCle) && (finCle == null || cleW <= finCle);
+    const dansPeriode = estDansSaPeriode(employe, cleW);
     const estAjoute = ajoutes.has(employe.id);
     const aCase = idsAvecCase.has(employe.id);
 
     if (!dansPeriode && !estAjoute && !aCase) continue;
 
-    const motif = dansPeriode ? null : debutCle != null && cleW < debutCle ? 'avant' : 'apres';
+    const motif = dansPeriode ? null : employe.debutCle != null && cleW < employe.debutCle ? 'avant' : 'apres';
     resultat.push({ employe, horsEffectif: !dansPeriode, motif });
   }
 
@@ -68,4 +73,15 @@ export function effectifVisible(employes, annee, numero, semaine, cases) {
   });
 
   return resultat;
+}
+
+/**
+ * Les personnes retirées de cette semaine qu'il y a un sens à réintégrer : celles qui seraient sur
+ * le planning sans ce retrait. Quelqu'un qui a quitté l'équipe depuis, ou qui n'y était pas encore,
+ * n'est plus proposé (il reste possible de l'ajouter à la semaine).
+ */
+export function retiresReintegrables(employes, annee, numero, semaine) {
+  const cle = cleSemaine(annee, numero);
+  const retires = new Set(semaine?.retires ?? []);
+  return employes.filter((e) => retires.has(e.id) && estDansSaPeriode(e, cle));
 }
