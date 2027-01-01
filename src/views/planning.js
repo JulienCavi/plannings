@@ -48,7 +48,7 @@ import { creerSauvegardeDifferee } from '../utils/differe.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
 import { ouvrirFlottant, fermerFlottant, ouvrirMenu, clicVientDeFermer } from '../ui/flottant.js';
-import { afficherCreneau, formatCreneau, nomsCourts } from '../ui/creneau.js';
+import { formatCreneau, nomsCourts } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 /** Contenu de la dernière case copiée ; conservé d'une semaine à l'autre. */
@@ -425,9 +425,8 @@ function peindreLigne(vue, employe) {
     let classe = 'case case-vide';
     if (estTravaillee(c, vue.statutsParId)) {
       texte = formatCreneau(c.heureDebut, c.heureFin);
-      const creneau = afficherCreneau(c.heureDebut, c.heureFin, vue.reperes.fermeture);
-      contenu = creneau.contenu;
-      classe = `case case-travail${creneau.classe}`;
+      contenu = [texte];
+      classe = 'case case-travail';
     } else if (statut) {
       texte = nomStatut(statut);
       contenu = estAbsence(statut) && absencePrecedente === statut.id ? [] : [texte];
@@ -535,21 +534,16 @@ function ouvrirEditeur(vue, boutonCase, employe, jour) {
   const rapides = el(
     'div',
     { class: 'editeur-rapides' },
-    suggestions.map(({ debut, fin, habituel }) => {
-      const { classe, contenu } = afficherCreneau(debut, fin, vue.reperes.fermeture);
-      return el(
-        'button',
-        {
-          type: 'button',
-          class: `creneau-rapide${habituel ? ' creneau-habituel' : ''}${classe}`,
-          title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
-          'aria-label': formatCreneau(debut, fin),
-          'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
-          on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
-        },
-        contenu
-      );
-    })
+    suggestions.map(({ debut, fin, habituel }) =>
+      el('button', {
+        type: 'button',
+        class: habituel ? 'creneau-rapide creneau-habituel' : 'creneau-rapide',
+        text: formatCreneau(debut, fin),
+        title: habituel ? `Créneau habituel de ${employe.prenom} le ${NOMS_JOURS[jour].toLowerCase()}` : null,
+        'aria-pressed': String(estTravail && actuelle.heureDebut === debut && actuelle.heureFin === fin),
+        on: { click: () => enregistrer({ statutId: vue.statutTravail.id, heureDebut: debut, heureFin: fin }) },
+      })
+    )
   );
 
   const champ = (libelle, valeur) =>

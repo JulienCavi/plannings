@@ -9,27 +9,19 @@ import {
 } from '../db/employes.js';
 import { listerEmployeIdsAvecCases } from '../db/cases.js';
 import { listerStatuts } from '../db/statuts.js';
-import { lireMeta } from '../db/meta.js';
 import { NOMS_JOURS, semaineActuelle, semaineVoisine, cleSemaine, depuisCleSemaine } from '../utils/semaine.js';
 import { analyserHeure, dureeHeures, estTravaillee, formatHeures } from '../utils/horaire.js';
-import { normaliserReperes } from '../utils/reperes.js';
 import { nomStatut, estAbsence } from '../utils/statuts.js';
 import { el, bouton } from '../ui/dom.js';
 import { ouvrirDialogue, ligneActions, confirmer } from '../ui/dialogue.js';
 import { ouvrirMenu } from '../ui/flottant.js';
-import { afficherCreneau } from '../ui/creneau.js';
+import { formatCreneau } from '../ui/creneau.js';
 import { notifier } from '../ui/toast.js';
 
 const nomComplet = (employe) => `${employe.prenom} ${employe.nom}`.trim();
 
 export async function afficher(conteneur) {
-  const [tous, idsAvecCases, statuts, reperes] = await Promise.all([
-    listerEmployes(),
-    listerEmployeIdsAvecCases(),
-    listerStatuts(),
-    lireMeta('reperes'),
-  ]);
-  const { fermeture } = normaliserReperes(reperes);
+  const [tous, idsAvecCases, statuts] = await Promise.all([listerEmployes(), listerEmployeIdsAvecCases(), listerStatuts()]);
   const statutsParId = new Map(statuts.map((s) => [s.id, s]));
   const { annee, numero } = semaineActuelle();
   const cleActuelle = cleSemaine(annee, numero);
@@ -114,8 +106,7 @@ export async function afficher(conteneur) {
         const suite = estAbsence(statut) && absencePrecedente === statut.id;
         absencePrecedente = estAbsence(statut) ? statut.id : null;
         if (estTravaillee(entree, statutsParId)) {
-          const { classe, contenu } = afficherCreneau(entree.heureDebut, entree.heureFin, fermeture);
-          return el('td', {}, caseJour(jour, `case-travail${classe}`, contenu, `${entree.heureDebut} à ${entree.heureFin}`));
+          return el('td', {}, caseJour(jour, 'case-travail', formatCreneau(entree.heureDebut, entree.heureFin), `${entree.heureDebut} à ${entree.heureFin}`));
         }
         if (!statut) return el('td', {}, caseJour(jour, 'case-vide', [], 'non défini'));
         const nom = nomStatut(statut);

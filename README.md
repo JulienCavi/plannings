@@ -59,8 +59,8 @@ Les fichiers d'export contiennent des données personnelles : ils sont exclus du
 
 ## Direction visuelle
 
-L'équipe travaille l'après-midi et le soir : l'écran est une fin de journée. Fond violet de nuit, jours
-de fermeture allumés (`--lampe`), absences éteintes. Les zones se distinguent par leur ton, presque
+L'équipe travaille l'après-midi et le soir : l'écran est une fin de journée. Fond violet de nuit,
+absences éteintes, ligne de fermeture couleur lampe (`--lampe`) sous la grille. Les zones se distinguent par leur ton, presque
 jamais par un trait, et le corail (`--corail`) ne sert qu'à ce qui demande un regard (jour hors repères,
 export à faire, action qui supprime).
 
@@ -75,8 +75,7 @@ dessin et ne dépend pas de ce style.
 - **Ruban des semaines** : les semaines du trimestre, à portée de clic. Pleine quand la semaine
   est remplie (la moitié de l'équipe au moins a quelque chose de saisi, et des gens travaillent),
   en creux sinon, avec un point rouge quand un jour sort des repères. Une semaine passée n'est jamais signalée.
-- **Lecture de la grille** : la case est allumée quand la personne tient la fermeture ;
-  des jours d'absence qui se suivent forment une seule bande. La ligne et le jour survolés s'éclairent.
+- **Lecture de la grille** : des jours d'absence qui se suivent forment une seule bande. La ligne et le jour survolés s'éclairent.
 
 - **Saisie d'une case** : la bulle propose les créneaux en un clic (le créneau habituel de la
   personne ce jour-là d'après sa semaine type, puis les plus fréquents des douze dernières semaines
