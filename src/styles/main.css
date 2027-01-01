@@ -17,6 +17,8 @@
   --releve: #453d4f;
   --releve-survol: #544a60;
   --creux: #1b181e;
+  --case: #51475f;
+  --case-creuse: #37303f;
   --texte: #ece7e3;
   --moyen: #cfc7cb;
   --doux: #a79eab;
@@ -135,7 +137,7 @@ button { cursor: pointer; }
 /* ---------- Grille et notes ---------- */
 
 .plan { display: grid; gap: 1.1rem; }
-.cadre-grille { align-self: start; border-radius: 4px; overflow: clip; background: var(--zone); }
+.cadre-grille { align-self: start; border-radius: 4px; overflow: clip; background: #29242e; }
 .grille { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .grille th, .grille td { height: var(--rang); padding: 0; font-weight: 400; text-align: left; white-space: nowrap; }
 /* Le fond est aussi sur la ligne : sinon un filet apparaît entre les cellules quand Windows agrandit l'affichage. */
@@ -144,13 +146,12 @@ button { cursor: pointer; }
 .grille .col-employe { width: 12%; padding-left: 1.1rem; }
 .grille tbody .col-employe, .grille-types tbody .col-employe { padding-left: 0; }
 .grille .col-total { width: 7%; padding-right: 1.1rem; text-align: right; color: var(--doux); }
-.grille thead .col-jour { padding-left: 0.9rem; }
+.grille thead .col-jour { padding-left: 0.75rem; }
 .jour-numero { margin-left: 0.15rem; font-size: 1.2rem; font-weight: 500; color: var(--texte); }
 .grille thead .col-aujourdhui { background: var(--releve-survol); color: var(--texte); box-shadow: inset 0 -3px 0 var(--texte); }
 
-.grille tbody tr:nth-child(even) { background: var(--zone-claire); }
 .grille tbody tr:hover { background: var(--zone-survol); }
-/* Le jour survolé s'éclaire dans l'en-tête : on lit la case par sa ligne et par sa colonne. */
+/* La ligne et la colonne survolées s'éclairent ensemble : on lit une case par les deux côtés. */
 .grille:has(tbody td:nth-child(2):hover) thead th:nth-child(2),
 .grille:has(tbody td:nth-child(3):hover) thead th:nth-child(3),
 .grille:has(tbody td:nth-child(4):hover) thead th:nth-child(4),
@@ -159,22 +160,33 @@ button { cursor: pointer; }
 .grille:has(tbody td:nth-child(7):hover) thead th:nth-child(7),
 .grille:has(tbody td:nth-child(8):hover) thead th:nth-child(8) { background: var(--releve-survol); color: var(--texte); }
 
+.grille:has(tbody td:nth-child(2):hover) tbody td:nth-child(2) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(3):hover) tbody td:nth-child(3) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(4):hover) tbody td:nth-child(4) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(5):hover) tbody td:nth-child(5) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(6):hover) tbody td:nth-child(6) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(7):hover) tbody td:nth-child(7) .case:not(.case-absence),
+.grille:has(tbody td:nth-child(8):hover) tbody td:nth-child(8) .case:not(.case-absence) { filter: brightness(1.16); }
+
 .personne { display: flex; align-items: center; gap: 0.5rem; width: 100%; height: var(--rang); padding: 0 0.6rem 0 1.1rem; border: none; background: none; text-align: left; }
-.personne-nom { overflow: hidden; text-overflow: ellipsis; }
+.personne-nom { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .personne-mention { color: var(--doux); }
 .personne-plus { margin-left: auto; color: var(--doux); opacity: 0; transition: opacity var(--rapide); }
 tr:hover > .col-employe .personne-plus, .personne:focus-visible .personne-plus, .personne[aria-expanded='true'] .personne-plus { opacity: 1; }
 button.personne:hover .personne-nom, .personne[aria-expanded='true'] .personne-nom { text-decoration: underline; text-underline-offset: 0.25em; }
 button.personne:focus-visible { outline-offset: -2px; }
 
-.case { display: block; width: 100%; height: var(--rang); padding: 0 0 0 0.9rem; border: none; background: none; color: var(--texte); text-align: left; white-space: nowrap; overflow: hidden; }
+/* Chaque jour est une case : pleine quand la personne travaille, creuse sinon. On voit qui est là quel
+   jour avant même de lire l'heure, et les cases creuses gardent l'œil sur la ligne. */
+.grille tbody td:not(.col-total) { padding: 2px 3px 2px 0; }
+.case { display: block; width: 100%; height: calc(var(--rang) - 4px); padding: 0 0 0 0.75rem; border: none; border-radius: 3px; background: var(--case-creuse); color: var(--texte); text-align: left; white-space: nowrap; overflow: hidden; }
 .case:disabled { cursor: default; }
 .case-travail, .creneau-rapide, .champ-heure { font-family: var(--police-heures); font-size: 0.94rem; }
-.case-travail { color: var(--moyen); }
+.case-travail { background: var(--case); color: var(--texte); }
 .case-vide:hover:not(:disabled)::before { content: '+'; color: var(--doux); }
 .case-repos { color: var(--doux); }
-/* Absent : la case est éteinte. */
-.case-absence { background: var(--fond); color: var(--doux); }
+/* Absent : les cases sont éteintes et se rejoignent en une bande. */
+.case-absence { width: calc(100% + 3px); border-radius: 0; background: var(--creux); color: var(--doux); }
 .case:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--doux); }
 .case[aria-expanded='true'] { box-shadow: inset 0 0 0 2px var(--texte); }
 .case:focus-visible { outline-offset: -2px; }
@@ -183,7 +195,7 @@ button.personne:focus-visible { outline-offset: -2px; }
 .grille tfoot th { padding-left: 1.1rem; }
 .grille tfoot .pied-presents > * { height: 2.7rem; padding-top: 0.4rem; }
 .grille tfoot .pied-fermeture > * { height: 2.7rem; padding-bottom: 0.4rem; }
-.pied-nombre { display: flex; align-items: center; height: 1.9rem; margin-right: 0.5rem; padding-left: 0.9rem; font-size: 1.2rem; font-weight: 500; }
+.pied-nombre { display: flex; align-items: center; height: 1.9rem; margin-right: 0.5rem; padding-left: 0.75rem; font-size: 1.2rem; font-weight: 500; }
 .pied-fermeture .pied-nombre { color: var(--lampe); }
 .pied-nombre.pied-signal { border-radius: 3px; background: var(--corail); color: var(--creux); font-size: 1rem; }
 .grille tfoot .col-total { color: var(--texte); font-weight: 500; }

@@ -75,7 +75,8 @@ dessin et ne dépend pas de ce style.
 - **Ruban des semaines** : les semaines du trimestre, à portée de clic. Pleine quand la semaine
   est remplie (la moitié de l'équipe au moins a quelque chose de saisi, et des gens travaillent),
   en creux sinon, avec un point rouge quand un jour sort des repères. Une semaine passée n'est jamais signalée.
-- **Lecture de la grille** : des jours d'absence qui se suivent forment une seule bande. La ligne et le jour survolés s'éclairent.
+- **Lecture de la grille** : une case pleine par jour travaillé, une case creuse sinon ; des jours d'absence
+  qui se suivent forment une seule bande. La ligne et la colonne survolées s'éclairent.
 
 - **Saisie d'une case** : la bulle propose les créneaux en un clic (le créneau habituel de la
   personne ce jour-là d'après sa semaine type, puis les plus fréquents des douze dernières semaines
