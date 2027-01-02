@@ -64,8 +64,7 @@ export async function afficher(conteneur, params) {
         )
       ),
       el('tbody', {}, lignes)
-    ),
-    el('p', { class: 'pied-export no-print', text: `Généré le ${new Date().toLocaleDateString('fr-FR')}` })
+    )
   );
 
   conteneur.replaceChildren(
